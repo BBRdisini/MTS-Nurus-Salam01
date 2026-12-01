@@ -1,0 +1,388 @@
+{
+  "entities": {
+    "CmsSetting": {
+      "title": "CMS Setting",
+      "description": "Configuration document for public website sections of MTs Nurus Salam Kudus.",
+      "type": "object",
+      "properties": {
+        "sectionKey": {
+          "type": "string",
+          "description": "Identifier for the CMS section (e.g., general, hero, stats, vision, spmb_config).",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Primary title or headline of the section.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Secondary description or body content.",
+          "minLength": 0,
+          "maxLength": 3000
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "Structured section attributes.",
+          "minLength": 2,
+          "maxLength": 15000
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the administrator who last updated this setting.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["sectionKey", "title", "subtitle", "payloadJson", "updatedBy", "updatedAt"]
+    },
+    "CmsItem": {
+      "title": "CMS Content Item",
+      "description": "Dynamic collection item for programs, gallery, facilities, achievements, news, calendar, announcements, partners, and testimonials.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "description": "Content module category.",
+          "enum": ["program", "gallery", "facility", "achievement", "news", "calendar", "announcement", "partner", "testimonial"],
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "description": "Item title or name.",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short summary or subtitle.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "content": {
+          "type": "string",
+          "description": "Main body text or details.",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "Image or video URL from Media Library.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "metaLabel": {
+          "type": "string",
+          "description": "Date, level, badge category, or partner URL.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "orderIndex": {
+          "type": "number",
+          "description": "Display sort order."
+        },
+        "status": {
+          "type": "string",
+          "description": "Publication status.",
+          "enum": ["draft", "published"],
+          "minLength": 5,
+          "maxLength": 16
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "UID of the admin author.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["category", "title", "summary", "content", "mediaUrl", "metaLabel", "orderIndex", "status", "authorUid", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Isolated user profile with Role-Based Access Control (RBAC) for MTs Nurus Salam.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin_madrasah", "panitia_spmb", "guru", "siswa", "wali_murid"],
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "verifiedChildNisn": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "verifiedChildNisn", "createdAt", "updatedAt"]
+    },
+    "SpmbRegistration": {
+      "title": "SPMB Registration",
+      "description": "Student admission registration record for Tahun Ajaran 2027/2028.",
+      "type": "object",
+      "properties": {
+        "regNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "applicantUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "nisn": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 20,
+          "pattern": "^[0-9]+$"
+        },
+        "birthPlace": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "birthDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["L", "P"],
+          "minLength": 1,
+          "maxLength": 2
+        },
+        "previousSchool": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "whatsapp": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-]+$"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "waveId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["transfer", "qris", "tunai"],
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["menunggu", "lunas", "ditolak"],
+          "minLength": 5,
+          "maxLength": 20
+        },
+        "selectionStatus": {
+          "type": "string",
+          "enum": ["menunggu_verifikasi", "terverifikasi", "lulus_seleksi", "daftar_ulang_selesai", "tidak_lulus"],
+          "minLength": 5,
+          "maxLength": 40
+        },
+        "documentsSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "regNumber",
+        "applicantUid",
+        "fullName",
+        "nisn",
+        "birthPlace",
+        "birthDate",
+        "gender",
+        "previousSchool",
+        "parentName",
+        "whatsapp",
+        "address",
+        "waveId",
+        "paymentMethod",
+        "paymentStatus",
+        "selectionStatus",
+        "documentsSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AcademicRecord": {
+      "title": "Academic Record",
+      "description": "Academic management record for students, teachers, classes, subjects, attendance, and grades.",
+      "type": "object",
+      "properties": {
+        "recordType": {
+          "type": "string",
+          "enum": ["student", "teacher", "class", "subject", "attendance", "grade"],
+          "minLength": 4,
+          "maxLength": 24
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "academicYear": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "detailsJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["recordType", "ownerUid", "code", "title", "academicYear", "detailsJson", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Security & Notification Audit Log",
+      "description": "Immutable audit trail for RBAC mutations and Fonnte WhatsApp notifications.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorUid", "action", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/cms_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CmsSetting" },
+      "description": "Stores editable CMS configuration sections for the public homepage."
+    },
+    "/cms_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CmsItem" },
+      "description": "Stores dynamic CMS collection items (programs, news, gallery, calendar, facilities, partners, testimonials)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Stores isolated user profiles and RBAC role assignments."
+    },
+    "/spmb_registrations/{regId}": {
+      "schema": { "$ref": "#/entities/SpmbRegistration" },
+      "description": "Stores online student admission (SPMB 2027/2028) applications and verification status."
+    },
+    "/academic_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AcademicRecord" },
+      "description": "Stores students, teachers, classes, flexible curriculum subjects, attendance, and digital report card grades."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Stores immutable security audit logs and Fonnte WhatsApp notification history."
+    }
+  }
+}

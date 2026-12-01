@@ -1,0 +1,513 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ChevronDown,
+  MapPin,
+  Menu,
+  MessageCircle,
+  Phone,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { useSchool } from '../context/SchoolContext';
+import { PWAInstallButton } from './PWAInstallPrompt';
+
+export const TopAndNavbar: React.FC = () => {
+  const { cms, firebaseUser, activeRole } = useSchool();
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 24);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToSection = (sectionId: string) => {
+    setMobileMenuOpen(false);
+    setOpenDropdown(null);
+    if (location.pathname !== '/') {
+      navigate('/');
+      setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 150);
+    } else {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <div className="sticky top-0 z-40 w-full no-print">
+      {/* SECTION 01 — TOP INFORMATION BAR */}
+      <div className="bg-[#064D32] text-white/90 border-b border-white/10 text-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap">
+            <a
+              href={cms.topBar.whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-[#C8A44D] transition-colors font-mono-tabular"
+            >
+              <Phone className="w-3.5 h-3.5 text-[#C8A44D]" />
+              <span>WA: {cms.topBar.whatsappDisplay}</span>
+            </a>
+            <span aria-hidden="true" className="text-white/30 hidden sm:inline">·</span>
+            <span className="hidden md:inline text-white/80">
+              {cms.topBar.contactInfo}
+            </span>
+            <span aria-hidden="true" className="text-white/30 hidden md:inline">·</span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-white/85">
+              <MapPin className="w-3.5 h-3.5 text-[#C8A44D]" />
+              <span>{cms.topBar.locationLabel}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <a
+                href={cms.topBar.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram Resmi MTs Nurus Salam Kudus"
+                className="hover:text-[#C8A44D] transition-colors"
+              >
+                Instagram
+              </a>
+              <span aria-hidden="true" className="text-white/30">·</span>
+              <a
+                href={cms.topBar.tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok Resmi MTs Nurus Salam Kudus"
+                className="hover:text-[#C8A44D] transition-colors"
+              >
+                TikTok
+              </a>
+              <span aria-hidden="true" className="text-white/30 hidden sm:inline">·</span>
+              <a
+                href={cms.topBar.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook Resmi MTs Nurus Salam Kudus"
+                className="hidden sm:inline hover:text-[#C8A44D] transition-colors"
+              >
+                Facebook
+              </a>
+              <span aria-hidden="true" className="text-white/30 hidden sm:inline">·</span>
+              <a
+                href={cms.topBar.youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="YouTube Resmi MTs Nurus Salam Kudus"
+                className="hidden sm:inline hover:text-[#C8A44D] transition-colors"
+              >
+                YouTube
+              </a>
+            </div>
+            <PWAInstallButton />
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 02 — NAVBAR (3-Zone Contract) */}
+      <header
+        className={`w-full transition-colors duration-200 border-b ${
+          isScrolled
+            ? 'bg-white/95 backdrop-blur-md border-slate-200 shadow-xs'
+            : 'bg-white border-slate-200/80'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand Wordmark */}
+          <Link
+            to="/"
+            className="text-lg font-extrabold tracking-tight text-[#064D32] whitespace-nowrap shrink-0"
+          >
+            MTs Nurus Salam Kudus
+          </Link>
+
+          {/* Zone 2: Navigation Links */}
+          <nav
+            aria-label="Navigasi Utama"
+            className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#102B3F]"
+          >
+            <button
+              type="button"
+              onClick={() => scrollToSection('beranda')}
+              className="hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Beranda
+            </button>
+
+            {/* Dropdown Profil */}
+            <div
+              className="relative"
+              onMouseEnter={() => setOpenDropdown('profil')}
+              onMouseLeave={() => setOpenDropdown(null)}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenDropdown(openDropdown === 'profil' ? null : 'profil')
+                }
+                aria-expanded={openDropdown === 'profil'}
+                className="inline-flex items-center gap-1 hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-2"
+              >
+                <span>Profil</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {openDropdown === 'profil' && (
+                <div className="absolute left-0 top-full w-52 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('tentang')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Tentang MTs Nurus Salam
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('visi-misi')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Visi dan Misi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('video-profil')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Video Profil Madrasah
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('fasilitas')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Fasilitas Madrasah
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('program-unggulan')}
+              className="hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Program Unggulan
+            </button>
+
+            {/* Dropdown Akademik & Informasi */}
+            <div
+              className="relative"
+              onMouseEnter={() => setOpenDropdown('informasi')}
+              onMouseLeave={() => setOpenDropdown(null)}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenDropdown(openDropdown === 'informasi' ? null : 'informasi')
+                }
+                aria-expanded={openDropdown === 'informasi'}
+                className="inline-flex items-center gap-1 hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-2"
+              >
+                <span>Akademik &amp; Informasi</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {openDropdown === 'informasi' && (
+                <div className="absolute left-0 top-full w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('berita-kalender')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Berita &amp; Kalender Pendidikan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('pengumuman')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Pengumuman Resmi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('prestasi')}
+                    className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Prestasi Siswa
+                  </button>
+                  <Link
+                    to="/portal"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Sistem Akademik &amp; E-Rapor
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('galeri')}
+              className="hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Galeri
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('kontak')}
+              className="hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Kontak
+            </button>
+          </nav>
+
+          {/* Zone 3: Login & Primary CTA */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <Link
+              to="/portal"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#102B3F] hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#087A48]" />
+              <span>
+                {firebaseUser
+                  ? `Portal (${activeRole.replace('_', ' ')})`
+                  : 'Login Portal'}
+              </span>
+            </Link>
+
+            <Link
+              to="/spmb"
+              className="hidden sm:inline-flex px-4 py-2 text-xs font-semibold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+            >
+              SPMB 2027/2028
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="lg:hidden p-2 text-[#102B3F] hover:bg-slate-100 rounded-lg"
+              aria-label={mobileMenuOpen ? 'Tutup Menu Navigasi' : 'Buka Menu Navigasi'}
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-2 shadow-lg">
+            <button
+              type="button"
+              onClick={() => scrollToSection('beranda')}
+              className="block w-full text-left px-3 py-2 text-sm font-medium text-[#102B3F] hover:bg-slate-50 rounded-lg"
+            >
+              Beranda
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('tentang')}
+              className="block w-full text-left px-3 py-2 text-sm font-medium text-[#102B3F] hover:bg-slate-50 rounded-lg"
+            >
+              Profil &amp; Visi Misi
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('program-unggulan')}
+              className="block w-full text-left px-3 py-2 text-sm font-medium text-[#102B3F] hover:bg-slate-50 rounded-lg"
+            >
+              Program Unggulan
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('galeri')}
+              className="block w-full text-left px-3 py-2 text-sm font-medium text-[#102B3F] hover:bg-slate-50 rounded-lg"
+            >
+              Galeri &amp; Fasilitas
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('berita-kalender')}
+              className="block w-full text-left px-3 py-2 text-sm font-medium text-[#102B3F] hover:bg-slate-50 rounded-lg"
+            >
+              Berita &amp; Kalender Pendidikan
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('kontak')}
+              className="block w-full text-left px-3 py-2 text-sm font-medium text-[#102B3F] hover:bg-slate-50 rounded-lg"
+            >
+              Kontak &amp; Lokasi
+            </button>
+            <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+              <Link
+                to="/portal"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 text-center py-2.5 text-xs font-semibold text-[#102B3F] border border-slate-300 rounded-lg"
+              >
+                Login Portal &amp; CMS
+              </Link>
+              <Link
+                to="/spmb"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 text-center py-2.5 text-xs font-semibold text-white bg-[#087A48] rounded-lg"
+              >
+                Daftar SPMB 2027/2028
+              </Link>
+            </div>
+          </div>
+        )}
+      </header>
+    </div>
+  );
+};
+
+export const FooterAndFloatingWA: React.FC = () => {
+  const { cms } = useSchool();
+
+  return (
+    <>
+      {/* SECTION 18 — FOOTER PREMIUM */}
+      <footer className="bg-[#064D32] text-white border-t border-white/10 no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+            {/* Col 1: Identity */}
+            <div className="space-y-3">
+              <div className="text-lg font-extrabold tracking-tight text-white">
+                MTs Nurus Salam Kudus
+              </div>
+              <p className="text-xs text-[#C8A44D] font-medium">
+                Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah
+              </p>
+              <p className="text-sm text-white/80 leading-relaxed">
+                Lembaga pendidikan Islam tingkat Madrasah Tsanawiyah yang mengintegrasikan pembinaan akhlakul karimah, keunggulan akademik, dan literasi teknologi.
+              </p>
+            </div>
+
+            {/* Col 2: Quick Menu */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-white tracking-wide">
+                Navigasi Cepat
+              </h3>
+              <ul className="space-y-2 text-sm text-white/80">
+                <li>
+                  <Link to="/" className="hover:text-[#C8A44D] transition-colors">
+                    Beranda &amp; Profil Madrasah
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/spmb" className="hover:text-[#C8A44D] transition-colors">
+                    Portal SPMB Online 2027/2028
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/portal" className="hover:text-[#C8A44D] transition-colors">
+                    Sistem Informasi Akademik &amp; E-Rapor
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/portal" className="hover:text-[#C8A44D] transition-colors">
+                    Dashboard CMS &amp; Media Library
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Col 3: Contact */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-white tracking-wide">
+                Kontak &amp; Sekretariat
+              </h3>
+              <div className="space-y-2 text-sm text-white/80">
+                <p>{cms.contact.districtLabel}</p>
+                <p className="font-mono-tabular">
+                  WhatsApp Resmi: {cms.topBar.whatsappDisplay}
+                </p>
+                <p className="text-xs text-white/70">
+                  {cms.contact.operationalHours}
+                </p>
+              </div>
+            </div>
+
+            {/* Col 4: Social & Registration CTA */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-bold text-white tracking-wide">
+                Media Sosial Resmi
+              </h3>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <a
+                  href={cms.topBar.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  Instagram
+                </a>
+                <a
+                  href={cms.topBar.tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  TikTok
+                </a>
+                <a
+                  href={cms.topBar.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  Facebook
+                </a>
+                <a
+                  href={cms.topBar.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  YouTube
+                </a>
+              </div>
+              <div className="pt-1">
+                <Link
+                  to="/spmb"
+                  className="inline-flex items-center justify-center w-full px-4 py-2.5 text-xs font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#b8933e] rounded-lg transition-colors"
+                >
+                  Pendaftaran Siswa Baru 2027/2028
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
+            <p>© {new Date().getFullYear()} MTs Nurus Salam Kudus. Hak Cipta Dilindungi.</p>
+            <p>Sistem Informasi Madrasah Terintegrasi · Gebog, Kudus, Jawa Tengah</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* Floating Official WhatsApp Button */}
+      <a
+        href={cms.topBar.whatsappLink}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Hubungi WhatsApp Resmi MTs Nurus Salam Kudus"
+        className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#087A48] hover:bg-[#064D32] text-white text-xs font-semibold shadow-lg border border-white/20 transition-transform duration-200 hover:-translate-y-0.5"
+      >
+        <MessageCircle className="w-4 h-4 text-[#C8A44D]" />
+        <span>WhatsApp Panitia</span>
+      </a>
+    </>
+  );
+};

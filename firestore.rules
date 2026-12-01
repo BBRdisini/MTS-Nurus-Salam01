@@ -1,0 +1,274 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Reusable Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Zero-DB-lookup check for allow list cost-optimization (Pillar 8)
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'kg18rn@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprint 1: CmsSetting
+    function isValidCmsSetting(data) {
+      return data.keys().hasAll(['sectionKey', 'title', 'subtitle', 'payloadJson', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['sectionKey', 'title', 'subtitle', 'payloadJson', 'updatedBy', 'updatedAt']) &&
+        data.sectionKey is string && data.sectionKey.size() >= 2 && data.sectionKey.size() <= 64 && data.sectionKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.subtitle is string && data.subtitle.size() <= 3000 &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 15000 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 2: CmsItem
+    function isValidCmsItem(data) {
+      return data.keys().hasAll(['category', 'title', 'summary', 'content', 'mediaUrl', 'metaLabel', 'orderIndex', 'status', 'authorUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['category', 'title', 'summary', 'content', 'mediaUrl', 'metaLabel', 'orderIndex', 'status', 'authorUid', 'createdAt', 'updatedAt']) &&
+        data.category is string && data.category.size() >= 3 && data.category.size() <= 32 &&
+        (data.category == 'program' || data.category == 'gallery' || data.category == 'facility' || data.category == 'achievement' || data.category == 'news' || data.category == 'calendar' || data.category == 'announcement' || data.category == 'partner' || data.category == 'testimonial') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 250 &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        data.content is string && data.content.size() <= 8000 &&
+        data.mediaUrl is string && data.mediaUrl.size() <= 1000 &&
+        data.metaLabel is string && data.metaLabel.size() <= 300 &&
+        data.orderIndex is number &&
+        data.status is string && data.status.size() >= 5 && data.status.size() <= 16 &&
+        (data.status == 'draft' || data.status == 'published') &&
+        data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+        data.authorUid == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 3: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'verifiedChildNisn', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'verifiedChildNisn', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
+        data.role is string && data.role.size() >= 4 && data.role.size() <= 32 &&
+        (data.role == 'super_admin' || data.role == 'admin_madrasah' || data.role == 'panitia_spmb' || data.role == 'guru' || data.role == 'siswa' || data.role == 'wali_murid') &&
+        data.verifiedChildNisn is string && data.verifiedChildNisn.size() <= 32 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 4: SpmbRegistration
+    function isValidSpmbRegistration(data) {
+      return data.keys().hasAll([
+          'regNumber', 'applicantUid', 'fullName', 'nisn', 'birthPlace', 'birthDate',
+          'gender', 'previousSchool', 'parentName', 'whatsapp', 'address', 'waveId',
+          'paymentMethod', 'paymentStatus', 'selectionStatus', 'documentsSummary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'regNumber', 'applicantUid', 'fullName', 'nisn', 'birthPlace', 'birthDate',
+          'gender', 'previousSchool', 'parentName', 'whatsapp', 'address', 'waveId',
+          'paymentMethod', 'paymentStatus', 'selectionStatus', 'documentsSummary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.regNumber is string && data.regNumber.size() >= 5 && data.regNumber.size() <= 40 && data.regNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.applicantUid is string && data.applicantUid.size() >= 1 && data.applicantUid.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 150 &&
+        data.nisn is string && data.nisn.size() >= 5 && data.nisn.size() <= 20 && data.nisn.matches('^[0-9]+$') &&
+        data.birthPlace is string && data.birthPlace.size() >= 2 && data.birthPlace.size() <= 100 &&
+        data.birthDate is string && data.birthDate.size() >= 8 && data.birthDate.size() <= 20 &&
+        data.gender is string && data.gender.size() >= 1 && data.gender.size() <= 2 && (data.gender == 'L' || data.gender == 'P') &&
+        data.previousSchool is string && data.previousSchool.size() >= 2 && data.previousSchool.size() <= 150 &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 150 &&
+        data.whatsapp is string && data.whatsapp.size() >= 8 && data.whatsapp.size() <= 24 && data.whatsapp.matches('^[0-9+\\-]+$') &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 500 &&
+        data.waveId is string && data.waveId.size() >= 2 && data.waveId.size() <= 64 &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 4 && data.paymentMethod.size() <= 20 &&
+        (data.paymentMethod == 'transfer' || data.paymentMethod == 'qris' || data.paymentMethod == 'tunai') &&
+        data.paymentStatus is string && data.paymentStatus.size() >= 5 && data.paymentStatus.size() <= 20 &&
+        (data.paymentStatus == 'menunggu' || data.paymentStatus == 'lunas' || data.paymentStatus == 'ditolak') &&
+        data.selectionStatus is string && data.selectionStatus.size() >= 5 && data.selectionStatus.size() <= 40 &&
+        (data.selectionStatus == 'menunggu_verifikasi' || data.selectionStatus == 'terverifikasi' || data.selectionStatus == 'lulus_seleksi' || data.selectionStatus == 'daftar_ulang_selesai' || data.selectionStatus == 'tidak_lulus') &&
+        data.documentsSummary is string && data.documentsSummary.size() >= 2 && data.documentsSummary.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 5: AcademicRecord
+    function isValidAcademicRecord(data) {
+      return data.keys().hasAll(['recordType', 'ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['recordType', 'ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'createdAt', 'updatedAt']) &&
+        data.recordType is string && data.recordType.size() >= 4 && data.recordType.size() <= 24 &&
+        (data.recordType == 'student' || data.recordType == 'teacher' || data.recordType == 'class' || data.recordType == 'subject' || data.recordType == 'attendance' || data.recordType == 'grade') &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.detailsJson is string && data.detailsJson.size() >= 2 && data.detailsJson.size() <= 8000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 6: AuditLog
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorUid == request.auth.uid &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 120 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 1000 &&
+        data.createdAt is timestamp;
+    }
+
+    // Admins lookup collection
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Collection 1: /cms_settings/{settingId}
+    match /cms_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if existing().sectionKey is string;
+      allow create: if isVerifiedUser() && isValidId(settingId) && isValidCmsSetting(incoming()) &&
+        incoming().sectionKey == settingId &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(settingId) && isValidCmsSetting(incoming()) &&
+        incoming().sectionKey == existing().sectionKey &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'payloadJson', 'updatedBy', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+    }
+
+    // Collection 2: /cms_items/{itemId}
+    match /cms_items/{itemId} {
+      allow get: if isValidId(itemId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isBootstrappedAdmin();
+      allow create: if isVerifiedUser() && isValidId(itemId) && isValidCmsItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(itemId) && isValidCmsItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'summary', 'content', 'mediaUrl', 'metaLabel', 'orderIndex', 'status', 'authorUid', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(itemId) && isAdmin();
+    }
+
+    // Collection 3: /users/{userId} (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) && (incoming().role == 'siswa' || incoming().role == 'wali_murid') && incoming().verifiedChildNisn == '') ||
+          isAdmin()
+        );
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().verifiedChildNisn == existing().verifiedChildNisn &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'verifiedChildNisn', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+    }
+
+    // Collection 4: /spmb_registrations/{regId} (PII Isolated + Terminal State Locked)
+    match /spmb_registrations/{regId} {
+      allow get: if isValidId(regId) && (isOwner(existing().applicantUid) || isAdmin());
+      allow list: if isVerifiedUser() && (existing().applicantUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(regId) && isValidSpmbRegistration(incoming()) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().paymentStatus == 'menunggu' &&
+        incoming().selectionStatus == 'menunggu_verifikasi' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(regId) && isValidSpmbRegistration(incoming()) &&
+        incoming().regNumber == existing().regNumber &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(existing().applicantUid) &&
+            existing().selectionStatus == 'menunggu_verifikasi' &&
+            incoming().paymentStatus == existing().paymentStatus &&
+            incoming().selectionStatus == existing().selectionStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['whatsapp', 'address', 'documentsSummary', 'paymentMethod', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'selectionStatus', 'documentsSummary', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(regId) && isAdmin();
+    }
+
+    // Collection 5: /academic_records/{recordId}
+    match /academic_records/{recordId} {
+      allow get: if isValidId(recordId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(recordId) && isValidAcademicRecord(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(recordId) && isValidAcademicRecord(incoming()) &&
+        incoming().recordType == existing().recordType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(recordId) && isAdmin();
+    }
+
+    // Collection 6: /audit_logs/{logId} (Immutable Audit Trail)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isVerifiedUser() && (existing().actorUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidAuditLog(incoming()) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

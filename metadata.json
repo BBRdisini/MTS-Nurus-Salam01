@@ -1,0 +1,6 @@
+{
+  "name": "MTs Nurus Salam Kudus — Portal Resmi & Sistem Informasi Madrasah",
+  "description": "Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs Nurus Salam Gebog, Kudus, Jawa Tengah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
