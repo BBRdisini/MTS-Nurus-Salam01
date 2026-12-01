@@ -165,6 +165,7 @@ export interface MadrasahCmsState {
     addressNote: string;
     districtLabel: string;
     mapsEmbedQuery: string;
+    mapsDirectUrl?: string;
     operationalHours: string;
   };
   seo: {
@@ -176,9 +177,9 @@ export interface MadrasahCmsState {
 export const INITIAL_MADRASAH_PHOTOS: MadrasahPhotoAsset[] = [
   {
     id: 'photo-gedung',
-    title: 'Gedung Utama MTs Nurus Salam Kudus',
+    title: 'Gedung Utama MTs NU NURUSSALAM KUDUS',
     category: 'Infrastruktur & Lingkungan',
-    caption: 'Dokumentasi gedung utama dan halaman MTs Nurus Salam di Kecamatan Gebog, Kabupaten Kudus.',
+    caption: 'Dokumentasi gedung utama dan halaman MTs NU NURUSSALAM KUDUS di Kecamatan Gebog, Kabupaten Kudus.',
     url: '/src/assets/images/madrasah_building_kudus_1796099017643.jpg',
     dateAdded: '2026-11-30',
   },
@@ -202,7 +203,7 @@ export const INITIAL_MADRASAH_PHOTOS: MadrasahPhotoAsset[] = [
     id: 'photo-siswa-guru',
     title: 'Kebersamaan Peserta Didik dan Tenaga Pendidik',
     category: 'Keluarga Besar Madrasah',
-    caption: 'Potret kebersamaan siswa-siswi dan dewan guru MTs Nurus Salam Kudus dalam membangun budaya akhlakul karimah.',
+    caption: 'Potret kebersamaan siswa-siswi dan dewan guru MTs NU NURUSSALAM KUDUS dalam membangun budaya akhlakul karimah.',
     url: '/src/assets/images/madrasah_students_teachers_1796099020762.jpg',
     dateAdded: '2026-11-30',
   },
@@ -223,7 +224,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     badge: 'Madrasah Tsanawiyah · Gebog, Kudus · Tahun Ajaran 2027/2028',
     headline: 'MEMBENTUK GENERASI ISLAMI, CERDAS, BERPRESTASI DAN BERAKHLAK MULIA',
     description:
-      'MTs Nurus Salam hadir sebagai lembaga pendidikan Islam yang mengembangkan potensi peserta didik melalui pembelajaran berkualitas, nilai keislaman, karakter dan penguasaan teknologi.',
+      'MTs NU NURUSSALAM KUDUS hadir sebagai lembaga pendidikan Islam yang mengembangkan potensi peserta didik melalui pembelajaran berkualitas, nilai keislaman, karakter dan penguasaan teknologi.',
     primaryCtaText: 'Jelajahi Madrasah',
     secondaryCtaText: 'Daftar Siswa Baru',
     backgroundImageUrl: INITIAL_MADRASAH_PHOTOS[0].url,
@@ -275,7 +276,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     title: 'Pendidikan Islam Modern yang Berakar pada Akhlak dan Penguasaan Teknologi',
     foundedYearNote: 'Identitas resmi dan tahun pendirian dikelola langsung melalui panel CMS Admin Madrasah.',
     historyText:
-      'MTs Nurus Salam Kudus berlokasi di Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah. Madrasah ini berkomitmen menghadirkan lingkungan belajar yang kondusif, memadukan tradisi keilmuan Islam Ahlussunnah wal Jamaah dengan keterampilan literasi akademik dan teknologi masa kini.',
+      'MTs NU NURUSSALAM KUDUS berlokasi di Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah. Madrasah ini berkomitmen menghadirkan lingkungan belajar yang kondusif, memadukan tradisi keilmuan Islam Ahlussunnah wal Jamaah dengan keterampilan literasi akademik dan teknologi masa kini.',
     identityText:
       'Setiap peserta didik dibimbing secara personal oleh dewan guru agar tumbuh menjadi pribadi yang santun, disiplin dalam beribadah, cakap menggunakan perangkat teknologi informasi, serta siap melanjutkan pendidikan ke jenjang yang lebih tinggi.',
     excellenceList: [
@@ -287,9 +288,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     imageUrl: INITIAL_MADRASAH_PHOTOS[0].url,
   },
   visionMission: {
-    visionTitle: 'Visi & Misi Resmi MTs Nurus Salam Kudus',
+    visionTitle: 'Visi & Misi Resmi MTs NU NURUSSALAM KUDUS',
     visionText:
-      '[Placeholder Resmi CMS] Rumusan Visi resmi MTs Nurus Salam Kudus dapat diisi dan disahkan secara langsung oleh Kepala Madrasah / Admin melalui Dashboard CMS.',
+      '[Placeholder Resmi CMS] Rumusan Visi resmi MTs NU NURUSSALAM KUDUS dapat diisi dan disahkan secara langsung oleh Kepala Madrasah / Admin melalui Dashboard CMS.',
     missionList: [
       '[Placeholder Misi 01] Menyelenggarakan pendidikan keislaman dan akademik yang terstruktur sesuai kurikulum madrasah.',
       '[Placeholder Misi 02] Membina akhlakul karimah, kedisiplinan ibadah, dan kecintaan terhadap Al-Qur’an dalam keseharian siswa.',
@@ -299,9 +300,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     isPlaceholder: true,
   },
   videoProfile: {
-    title: 'Profil MTs Nurus Salam Kudus',
+    title: 'Profil MTs NU NURUSSALAM KUDUS',
     description:
-      'Kenali lebih dekat lingkungan, kegiatan, dan proses pembelajaran MTs Nurus Salam melalui kanal dokumentasi resmi madrasah.',
+      'Kenali lebih dekat lingkungan, kegiatan, dan proses pembelajaran MTs NU NURUSSALAM KUDUS melalui kanal dokumentasi resmi madrasah.',
     youtubeChannelUrl: 'https://youtube.com/@officialnurussalamkudus1687?si=qTgd-p_ygyq4W5Uc',
     youtubeEmbedUrl: '',
     thumbnailUrl: INITIAL_MADRASAH_PHOTOS[3].url,
@@ -384,14 +385,14 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       id: 'prog-teknologi',
       name: 'Teknologi dan Digital',
       description:
-        'Pemanfaatan fasilitas Laboratorium Komputer MTs Nurus Salam untuk membekali peserta didik dengan literasi digital, pengoperasian perangkat lunak, dan etika berinternet.',
+        'Pemanfaatan fasilitas Laboratorium Komputer MTs NU NURUSSALAM KUDUS untuk membekali peserta didik dengan literasi digital, pengoperasian perangkat lunak, dan etika berinternet.',
       whatIsLearned: [
         'Pengoperasian Komputer & Sistem Operasi',
         'Aplikasi Perkantoran (Pengolah Kata, Angka, dan Presentasi)',
         'Literasi Digital, Keamanan Informasi, & Etika Internet Sehat',
       ],
       activities: [
-        'Praktikum langsung di Laboratorium Komputer MTs Nurus Salam',
+        'Praktikum langsung di Laboratorium Komputer MTs NU NURUSSALAM KUDUS',
         'Pelaksanaan simulasi dan asesmen berbasis komputer',
       ],
       competencies: [
@@ -402,7 +403,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
         'Peserta didik terampil menggunakan perangkat teknologi informasi secara produktif dan bertanggung jawab.',
       ],
       imageUrl: INITIAL_MADRASAH_PHOTOS[1].url,
-      statusNote: 'Didukung fasilitas Laboratorium Komputer MTs Nurus Salam.',
+      statusNote: 'Didukung fasilitas Laboratorium Komputer MTs NU NURUSSALAM KUDUS.',
     },
     {
       id: 'prog-literasi',
@@ -484,7 +485,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       name: 'Gedung Utama & Ruang Kelas Madrasah',
       category: 'Sarana Utama (Terdokumentasi)',
       description:
-        'Gedung pembelajaran MTs Nurus Salam Kudus yang bersih, representatif, dan dikelilingi halaman yang asri untuk mendukung kegiatan akademik serta pembiasaan ibadah.',
+        'Gedung pembelajaran MTs NU NURUSSALAM KUDUS yang bersih, representatif, dan dikelilingi halaman yang asri untuk mendukung kegiatan akademik serta pembiasaan ibadah.',
       details: [
         'Ruang kelas dengan pencahayaan dan sirkulasi udara alami yang nyaman',
         'Halaman madrasah untuk upacara, apel pagi, dan aktivitas luar ruang',
@@ -514,9 +515,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       id: 'news-spmb-2027',
       title: 'Informasi Resmi Persiapan Penerimaan Peserta Didik Baru (SPMB) Tahun Ajaran 2027/2028',
       summary:
-        'MTs Nurus Salam Gebog Kudus membuka layanan informasi dan pendaftaran daring calon peserta didik baru Tahun Ajaran 2027/2028.',
+        'MTs NU NURUSSALAM KUDUS membuka layanan informasi dan pendaftaran daring calon peserta didik baru Tahun Ajaran 2027/2028.',
       content:
-        'Panitia Sistem Penerimaan Murid Baru (SPMB) MTs Nurus Salam Kudus menyediakan portal pendaftaran daring terintegrasi untuk memudahkan calon siswa dan wali murid dalam melakukan pengisian formulir, unggah berkas persyaratan, serta pemantauan status verifikasi secara transparan.',
+        'Panitia Sistem Penerimaan Murid Baru (SPMB) MTs NU NURUSSALAM KUDUS menyediakan portal pendaftaran daring terintegrasi untuk memudahkan calon siswa dan wali murid dalam melakukan pengisian formulir, unggah berkas persyaratan, serta pemantauan status verifikasi secara transparan.',
       category: 'SPMB 2027/2028',
       publishedAt: '2026-11-30',
       imageUrl: INITIAL_MADRASAH_PHOTOS[0].url,
@@ -529,7 +530,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       summary:
         'Peserta didik mengikuti pembelajaran berbasis teknologi informasi di Laboratorium Komputer dengan bimbingan guru pengampu.',
       content:
-        'Melalui fasilitas Laboratorium Komputer, MTs Nurus Salam Kudus terus membekali siswa dengan keterampilan literasi digital dan pemanfaatan perangkat teknologi secara sehat, produktif, serta beretika.',
+        'Melalui fasilitas Laboratorium Komputer, MTs NU NURUSSALAM KUDUS terus membekali siswa dengan keterampilan literasi digital dan pemanfaatan perangkat teknologi secara sehat, produktif, serta beretika.',
       category: 'Kegiatan Pembelajaran',
       publishedAt: '2026-11-28',
       imageUrl: INITIAL_MADRASAH_PHOTOS[2].url,
@@ -540,9 +541,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       id: 'news-kebersamaan-madrasah',
       title: 'Sinergi Pendidik dan Siswa dalam Membangun Budaya Madrasah Berakhlakul Karimah',
       summary:
-        'Komitmen dewan guru MTs Nurus Salam Kudus dalam mendampingi perkembangan akademik dan karakter keislaman peserta didik.',
+        'Komitmen dewan guru MTs NU NURUSSALAM KUDUS dalam mendampingi perkembangan akademik dan karakter keislaman peserta didik.',
       content:
-        'Pendidikan di MTs Nurus Salam Kudus menempatkan keteladanan guru dan pembiasaan adab sebagai fondasi utama dalam setiap aktivitas belajar mengajar di lingkungan madrasah.',
+        'Pendidikan di MTs NU NURUSSALAM KUDUS menempatkan keteladanan guru dan pembiasaan adab sebagai fondasi utama dalam setiap aktivitas belajar mengajar di lingkungan madrasah.',
       category: 'Profil & Budaya',
       publishedAt: '2026-11-25',
       imageUrl: INITIAL_MADRASAH_PHOTOS[3].url,
@@ -562,7 +563,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   announcements: [
     {
       id: 'ann-spmb-1',
-      title: 'Layanan Pendaftaran Online & Informasi SPMB MTs Nurus Salam Tahun Ajaran 2027/2028',
+      title: 'Layanan Pendaftaran Online & Informasi SPMB MTs NU NURUSSALAM KUDUS Tahun Ajaran 2027/2028',
       category: 'Prioritas SPMB',
       date: '30 November 2026',
       detail:
@@ -573,9 +574,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   spmbConfig: {
     academicYear: '2027/2028',
     headline: 'MASA DEPAN CERDAS DIMULAI DARI SINI',
-    description: 'Jadilah bagian dari keluarga besar MTs Nurus Salam Kudus.',
+    description: 'Jadilah bagian dari keluarga besar MTs NU NURUSSALAM KUDUS.',
     bankAccountInfo: 'Konfirmasi Rekening Resmi Madrasah melalui Panitia SPMB (0857-0017-8277) / Diatur via CMS',
-    qrisMerchantName: 'MTs NURUS SALAM KUDUS (Konfigurasi QRIS Resmi Panitia)',
+    qrisMerchantName: 'MTs NU NURUSSALAM KUDUS (Konfigurasi QRIS Resmi Panitia)',
     committeeWhatsapp: '0857-0017-8277',
     waves: [
       {
@@ -599,14 +600,15 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   partners: [],
   testimonials: [],
   contact: {
-    addressNote: 'Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah (Detail titik alamat lengkap dapat diperbarui Admin melalui CMS)',
+    addressNote: 'Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah · Titik Koordinat: -6.7542, 110.8429',
     districtLabel: 'Gebog, Kudus, Jawa Tengah',
-    mapsEmbedQuery: 'Gebog, Kudus, Jawa Tengah',
+    mapsEmbedQuery: '-6.7542,110.8429',
+    mapsDirectUrl: 'https://www.google.com/maps?q=-6.7542,110.8429',
     operationalHours: 'Senin – Sabtu · 07.00 – 14.00 WIB (Atau sesuai ketetapan madrasah)',
   },
   seo: {
-    metaTitle: 'MTs Nurus Salam Kudus — Portal Resmi & Sistem Informasi Madrasah',
+    metaTitle: 'MTs NU NURUSSALAM KUDUS — Portal Resmi & Sistem Informasi Madrasah',
     metaDescription:
-      'Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs Nurus Salam Gebog, Kudus, Jawa Tengah.',
+      'Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS, Gebog, Kudus, Jawa Tengah.',
   },
 };

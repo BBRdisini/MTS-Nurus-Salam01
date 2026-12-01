@@ -184,5 +184,5 @@ test('formatFonnteNotificationMessage includes registration number and official 
     regNumber: 'SPMB-2027-5678-001',
   });
   assert.ok(msg.includes('SPMB-2027-5678-001'));
-  assert.ok(msg.includes('MTs NURUS SALAM KUDUS'));
+  assert.ok(msg.includes('MTs NU NURUSSALAM KUDUS'));
 });

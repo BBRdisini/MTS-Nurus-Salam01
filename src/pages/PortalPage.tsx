@@ -11,7 +11,6 @@ import {
   Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
-  Lock,
   LogIn,
   LogOut,
   MessageSquareShare,
@@ -38,38 +37,32 @@ import {
 } from '../utils/schoolLogic';
 import { ResilientImage } from './HomePage';
 
-const ROLE_LABELS: { role: UserRole; label: string; desc: string }[] = [
-  {
-    role: 'super_admin',
-    label: '1. Super Admin',
-    desc: 'Kelola semua akun (approve, lihat & edit password guru/siswa/wali murid), CMS, Akademik, SPMB & Fonnte',
+const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; desc: string }> = {
+  super_admin: {
+    label: 'Super Admin',
+    desc: 'Hak akses tertinggi: Mengelola seluruh akun (menyetujui pendaftaran baru, melihat & mengedit password guru/siswa/wali murid), CMS Website, Media Library, SPMB, SIAKAD, Penilaian, dan Fonnte WA Gateway.',
   },
-  {
-    role: 'admin_madrasah',
-    label: '2. Admin Madrasah',
-    desc: 'Kelola semua akun (approve, lihat & edit password guru/siswa/wali murid), CMS, Media, SPMB & Akademik',
+  admin_madrasah: {
+    label: 'Admin Madrasah',
+    desc: 'Hak akses pengelola madrasah: Mengelola seluruh akun (menyetujui pendaftaran baru, melihat & mengedit password guru/siswa/wali murid), CMS Website, Media Library, SPMB, SIAKAD, dan Penilaian.',
   },
-  {
-    role: 'panitia_spmb',
-    label: '3. Panitia SPMB',
-    desc: 'Verifikasi berkas & pembayaran SPMB, seleksi, dan konversi siswa aktif',
+  panitia_spmb: {
+    label: 'Panitia SPMB',
+    desc: 'Hak akses khusus penerimaan siswa baru: Hanya dapat mengakses Dashboard Panitia SPMB (verifikasi berkas, pembayaran, kelulusan, konversi siswa) dan Media Library.',
   },
-  {
-    role: 'guru',
-    label: '4. Guru',
-    desc: 'Manajemen pembelajaran, input absensi, nilai mata pelajaran, dan penerbitan E-Rapor',
+  guru: {
+    label: 'Guru',
+    desc: 'Hak akses tenaga pendidik: Hanya dapat mengakses modul Input Nilai & E-Rapor serta Sistem Akademik (SIAKAD). Tidak dapat melihat manajemen akun atau CMS.',
   },
-  {
-    role: 'siswa',
-    label: '5. Siswa',
-    desc: 'Portal akademik siswa, jadwal, rekap kehadiran, dan Rapor Digital pribadi',
+  siswa: {
+    label: 'Siswa',
+    desc: 'Hak akses peserta didik: Hanya dapat mengakses Portal Siswa & Wali Murid untuk melihat peringkat kelas dan rapor hasil belajarnya sendiri.',
   },
-  {
-    role: 'wali_murid',
-    label: '6. Wali Murid',
-    desc: 'Lihat hasil belajar satu kelas berdasarkan ranking & laporan detail anak didik',
+  wali_murid: {
+    label: 'Wali Murid (Orang Tua)',
+    desc: 'Hak akses khusus orang tua/wali: Hanya dapat mengakses Portal Siswa & Wali Murid untuk memantau hasil belajar satu kelas berdasarkan ranking dan melihat detail rapor anak didiknya.',
   },
-];
+};
 
 const MODULE_TABS: {
   id: PortalModule;
@@ -85,15 +78,6 @@ const MODULE_TABS: {
   { id: 'student_portal', label: 'Portal Siswa & Wali Murid', icon: GraduationCap },
   { id: 'fonnte_security', label: 'Fonnte WA & Audit Keamanan', icon: ShieldAlert },
 ];
-
-const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
-  super_admin: 'Super Admin',
-  admin_madrasah: 'Admin Madrasah',
-  panitia_spmb: 'Panitia SPMB',
-  guru: 'Guru',
-  siswa: 'Siswa',
-  wali_murid: 'Wali Murid',
-};
 
 export const PortalPage: React.FC = () => {
   const {
@@ -111,7 +95,6 @@ export const PortalPage: React.FC = () => {
     subjects,
     grades,
     auditLogs,
-    setActiveRole,
     setVerifiedChildNisn,
     loginWithCredentials,
     registerNewAccount,
@@ -119,7 +102,6 @@ export const PortalPage: React.FC = () => {
     updateUserAccountCredentials,
     logoutPortalAccount,
     signInWithGoogle,
-    signOutUser,
     updateCmsState,
     addMediaPhoto,
     addNewsItem,
@@ -143,7 +125,6 @@ export const PortalPage: React.FC = () => {
 
   // Login & Register Account Panel states
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
-  const [showAuthModal, setShowAuthModal] = useState(false);
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
@@ -229,23 +210,32 @@ export const PortalPage: React.FC = () => {
 
   // Fonnte test state
   const [fonnteTargetPhone, setFonnteTargetPhone] = useState('085700178277');
-  const [fonnteRecipient, setFonnteRecipient] = useState('Wali Murid MTs Nurus Salam');
+  const [fonnteRecipient, setFonnteRecipient] = useState(
+    'Wali Murid MTs NU NURUSSALAM KUDUS'
+  );
   const [lastFonntePreview, setLastFonntePreview] = useState('');
 
-  // Auto-switch to an allowed module when activeRole or activeApprovalStatus changes
+  // Filter ONLY the modules allowed for the logged-in user's role
+  const allowedModuleTabs = useMemo(
+    () =>
+      MODULE_TABS.filter((tab) =>
+        canRoleAccessModule(activeRole, tab.id, activeApprovalStatus)
+      ),
+    [activeRole, activeApprovalStatus]
+  );
+
+  // Auto-switch to the first allowed module when activeRole or activeApprovalStatus changes
   useEffect(() => {
     if (
+      loggedInAccount &&
       activeApprovalStatus === 'approved' &&
       !canRoleAccessModule(activeRole, activeModule, activeApprovalStatus)
     ) {
-      const firstAllowed = MODULE_TABS.find((t) =>
-        canRoleAccessModule(activeRole, t.id, activeApprovalStatus)
-      );
-      if (firstAllowed) {
-        setActiveModule(firstAllowed.id);
+      if (allowedModuleTabs.length > 0) {
+        setActiveModule(allowedModuleTabs[0].id);
       }
     }
-  }, [activeRole, activeModule, activeApprovalStatus]);
+  }, [loggedInAccount, activeRole, activeModule, activeApprovalStatus, allowedModuleTabs]);
 
   const showToast = (msg: string) => {
     setErrorMessage(null);
@@ -269,7 +259,6 @@ export const PortalPage: React.FC = () => {
     if (res.ok) {
       showToast(res.message);
       setLoginPassword('');
-      setShowAuthModal(false);
     } else {
       showError(res.message);
     }
@@ -309,7 +298,6 @@ export const PortalPage: React.FC = () => {
       setRegUsername('');
       setRegEmail('');
       setRegPassword('');
-      setShowAuthModal(false);
     } else {
       showError(res.message);
     }
@@ -422,7 +410,7 @@ export const PortalPage: React.FC = () => {
       title: newAgendaTitle.trim(),
       date: newAgendaDate,
       type: newAgendaType,
-      description: `Agenda resmi MTs Nurus Salam Kudus (${newAgendaType.toUpperCase()})`,
+      description: `Agenda resmi MTs NU NURUSSALAM KUDUS (${newAgendaType.toUpperCase()})`,
     });
     setNewAgendaTitle('');
     showToast('Agenda Kalender Pendidikan berhasil ditambahkan.');
@@ -512,183 +500,240 @@ export const PortalPage: React.FC = () => {
     (g) => g.studentNisn === (verifiedStudent?.nisn || '')
   );
 
-  return (
-    <div className="min-h-screen bg-[#F5F7F5] py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        {/* Top Workspace Header, Login/Register Trigger & RBAC Role Switcher */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs no-print space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
-            <div>
-              <p className="text-xs font-bold text-[#087A48]">
-                SISTEM INFORMASI MADRASAH TERINTEGRASI · RBAC 6-ROLE &amp; PERSETUJUAN AKUN
+  // ============================================================================
+  // GATE 1: DEDICATED LOGIN & NEW ACCOUNT REGISTRATION SCREEN WHEN NOT LOGGED IN
+  // ============================================================================
+  if (!loggedInAccount) {
+    return (
+      <div className="min-h-screen bg-[#F5F7F5] py-12 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto space-y-6">
+          {toastMessage && (
+            <div
+              role="status"
+              className="bg-[#087A48] text-white px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{toastMessage}</span>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="bg-red-700 text-white px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm"
+            >
+              <XCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+            {/* Top Banner */}
+            <div className="bg-[#064D32] text-white p-6 sm:p-8 border-b border-white/10">
+              <p className="text-xs font-bold text-[#C8A44D] tracking-wide uppercase">
+                PORTAL SISTEM INFORMASI TERINTEGRASI · RBAC 6-ROLE
               </p>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-[#102B3F] mt-0.5">
-                Portal Login, Manajemen Akun, CMS, SPMB &amp; SIAKAD MTs Nurus Salam
+              <h1 className="text-xl sm:text-2xl font-extrabold text-white mt-1">
+                Login Portal MTs NU NURUSSALAM KUDUS
               </h1>
-              {loggedInAccount && (
-                <p className="text-xs text-slate-600 mt-1">
-                  Sesi Aktif:{' '}
-                  <strong className="text-[#102B3F]">{loggedInAccount.fullName}</strong> (
-                  <span className="font-mono-tabular">{loggedInAccount.username}</span> ·{' '}
-                  <span className="font-bold text-[#087A48]">
-                    {ROLE_DISPLAY_NAMES[loggedInAccount.role]}
-                  </span>{' '}
-                  · Status:{' '}
-                  <span
-                    className={`font-bold uppercase ${
-                      activeApprovalStatus === 'approved'
-                        ? 'text-[#087A48]'
-                        : activeApprovalStatus === 'pending'
-                        ? 'text-amber-700'
-                        : 'text-red-700'
-                    }`}
-                  >
-                    {activeApprovalStatus}
-                  </span>
-                  )
-                </p>
-              )}
+              <p className="text-xs sm:text-sm text-white/85 mt-1 leading-relaxed">
+                Silakan masuk menggunakan akun resmi Anda. Setiap pengguna hanya dapat melihat dan mengakses menu sesuai hak aksesnya masing-masing (Super Admin, Admin Madrasah, Panitia SPMB, Guru, Siswa, atau Wali Murid).
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('login');
-                  setShowAuthModal((prev) => !prev);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-[#087A48]" />
-                <span>Login Akun / Ganti Akun</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('register');
-                  setShowAuthModal(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#b8933e] rounded-lg cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Daftar Akun Baru (Pending Approval)</span>
-              </button>
-
-              {firebaseUser ? (
-                <button
-                  type="button"
-                  onClick={signOutUser}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Keluar Google</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={signInWithGoogle}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Google Auth</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Collapsible / Always-Accessible Login & Register New Account Panel */}
-          {showAuthModal && (
-            <div className="p-5 rounded-2xl bg-[#F5F7F5] border-2 border-[#087A48] space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            {/* Tab Switcher: Login vs Register New Account */}
+            <div className="p-6 sm:p-8 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setAuthTab('login')}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                       authTab === 'login'
                         ? 'bg-[#087A48] text-white'
-                        : 'bg-white text-[#102B3F] border border-slate-300'
+                        : 'bg-[#F5F7F5] text-[#102B3F] border border-slate-300 hover:bg-slate-200'
                     }`}
                   >
-                    Masuk dengan Username &amp; Password
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Masuk Akun Terdaftar</span>
                   </button>
+
                   <button
                     type="button"
                     onClick={() => setAuthTab('register')}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                       authTab === 'register'
                         ? 'bg-[#087A48] text-white'
-                        : 'bg-white text-[#102B3F] border border-slate-300'
+                        : 'bg-[#F5F7F5] text-[#102B3F] border border-slate-300 hover:bg-slate-200'
                     }`}
                   >
-                    Daftar Akun Baru (Status Pending)
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Daftar Akun Baru (Pending Approval)</span>
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAuthModal(false)}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Tutup Panel ✕
-                </button>
+
+                {!firebaseUser && (
+                  <button
+                    type="button"
+                    onClick={signInWithGoogle}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-xl cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5 text-[#087A48]" />
+                    <span>Login via Google Auth</span>
+                  </button>
+                )}
               </div>
 
               {authTab === 'login' ? (
-                <form
-                  onSubmit={handleLoginSubmit}
-                  className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end"
-                >
-                  <div>
-                    <label
-                      htmlFor="login-identifier"
-                      className="block text-xs font-bold text-[#102B3F] mb-1"
-                    >
-                      Username atau Email
-                    </label>
-                    <input
-                      id="login-identifier"
-                      type="text"
-                      required
-                      value={loginIdentifier}
-                      onChange={(e) => setLoginIdentifier(e.target.value)}
-                      placeholder="Contoh: wali.syafii atau guru.arifin"
-                      className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="login-password"
-                      className="block text-xs font-bold text-[#102B3F] mb-1"
-                    >
-                      Password Akun
-                    </label>
-                    <input
-                      id="login-password"
-                      type="password"
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Masukkan password..."
-                      className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  {/* Manual Credential Login Form */}
+                  <form
+                    onSubmit={handleLoginSubmit}
+                    className="lg:col-span-6 space-y-4 bg-[#F5F7F5] p-6 rounded-2xl border border-slate-200"
+                  >
+                    <h2 className="text-sm font-extrabold text-[#102B3F]">
+                      Masuk dengan Username / Email &amp; Password
+                    </h2>
+
+                    <div>
+                      <label
+                        htmlFor="portal-login-id"
+                        className="block text-xs font-bold text-[#102B3F] mb-1.5"
+                      >
+                        Username atau Email *
+                      </label>
+                      <input
+                        id="portal-login-id"
+                        type="text"
+                        required
+                        value={loginIdentifier}
+                        onChange={(e) => setLoginIdentifier(e.target.value)}
+                        placeholder="Masukkan username atau email..."
+                        className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#087A48]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="portal-login-pw"
+                        className="block text-xs font-bold text-[#102B3F] mb-1.5"
+                      >
+                        Password *
+                      </label>
+                      <input
+                        id="portal-login-pw"
+                        type="password"
+                        required
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="Masukkan password..."
+                        className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#087A48]"
+                      />
+                    </div>
+
                     <button
                       type="submit"
-                      className="w-full py-2.5 px-4 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                      className="w-full py-2.5 px-4 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer transition-colors"
                     >
-                      Login ke Portal Madrasah
+                      Masuk ke Portal MTs NU NURUSSALAM KUDUS
                     </button>
+                  </form>
+
+                  {/* Quick-Fill Account List for Testing Each Role's Distinct Permissions */}
+                  <div className="lg:col-span-6 space-y-3">
+                    <div>
+                      <h3 className="text-xs font-extrabold text-[#102B3F] uppercase tracking-wider">
+                        Pilih Akun Resmi untuk Uji Login Sesuai Hak Akses:
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Klik salah satu akun di bawah untuk masuk langsung dan melihat pembatasan hak akses masing-masing role (misal: Wali Murid hanya melihat hasil belajar kelas &amp; anaknya, tidak bisa melihat akun guru/admin).
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      {[
+                        {
+                          label: 'Wali Murid (Orang Tua M. Zidan)',
+                          username: 'wali.syafii',
+                          pw: 'WaliZidan2027',
+                          desc: 'Hanya melihat Peringkat Kelas VII-A & Detail Rapor Anaknya',
+                        },
+                        {
+                          label: 'Siswa Kelas VII-A (Aisyah Nurul Izzah)',
+                          username: 'siswa.aisyah',
+                          pw: 'SiswaAisyah02',
+                          desc: 'Hanya melihat Portal Akademik & Rapor Digital Siswa',
+                        },
+                        {
+                          label: 'Guru Mata Pelajaran (Ust. H. M. Arifin)',
+                          username: 'guru.arifin',
+                          pw: 'GuruArifin27',
+                          desc: 'Hanya mengakses Input Nilai E-Rapor & Data Akademik',
+                        },
+                        {
+                          label: 'Panitia SPMB 2027/2028',
+                          username: 'panitia.spmb',
+                          pw: 'SpmbNs2027!',
+                          desc: 'Hanya mengakses Verifikasi Pendaftar SPMB & Media',
+                        },
+                        {
+                          label: 'Admin Madrasah (Tata Usaha)',
+                          username: 'admin.madrasah',
+                          pw: 'AdminNs2027!',
+                          desc: 'Mengelola semua akun (lihat/edit password), CMS, SPMB & SIAKAD',
+                        },
+                        {
+                          label: 'Super Admin MTs NU NURUSSALAM KUDUS',
+                          username: 'superadmin',
+                          pw: 'SuperAdmin2027!',
+                          desc: 'Akses penuh seluruh modul, manajemen akun/password & Fonnte',
+                        },
+                        {
+                          label: 'Akun Baru Status PENDING (Bpk. H. Mulyono)',
+                          username: 'wali.mulyono',
+                          pw: 'WaliFaiz2027',
+                          desc: 'Uji tampilan akun baru yang menunggu persetujuan Admin',
+                        },
+                      ].map((demo) => (
+                        <button
+                          key={demo.username}
+                          type="button"
+                          onClick={() => {
+                            const res = loginWithCredentials(demo.username, demo.pw);
+                            if (res.ok) showToast(res.message);
+                            else showError(res.message);
+                          }}
+                          className="w-full p-3 rounded-xl border border-slate-200 bg-white hover:border-[#087A48] hover:bg-[#F5F7F5] text-left transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-[#102B3F]">
+                              {demo.label}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {demo.desc}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-mono-tabular text-[11px] font-bold text-[#087A48] block">
+                              {demo.username}
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              Masuk →
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </form>
+                </div>
               ) : (
+                /* REGISTER NEW ACCOUNT FORM (ENTERS PENDING STATE) */
                 <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    <strong>Mekanisme Persetujuan Akun Baru:</strong> Setiap pendaftaran
-                    akun baru (Guru, Siswa, Wali Murid, Panitia, atau Admin) akan otomatis
-                    berstatus <strong>PENDING</strong> dan baru dapat mengakses sistem
-                    setelah disetujui oleh <strong>Super Admin</strong> atau{' '}
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                    <strong>Persetujuan Akun Baru (Pending Approval):</strong> Setiap akun
+                    baru yang didaftarkan pada halaman ini otomatis berstatus{' '}
+                    <strong>PENDING</strong> dan tidak dapat mengakses data internal
+                    sebelum disetujui oleh <strong>Super Admin</strong> atau{' '}
                     <strong>Admin Madrasah</strong>.
                   </div>
 
@@ -816,51 +861,81 @@ export const PortalPage: React.FC = () => {
                       className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
                     >
                       <UserPlus className="w-4 h-4" />
-                      <span>Ajukan Pendaftaran Akun Baru (Pending Approval)</span>
+                      <span>Daftar Akun Baru (Menunggu Persetujuan Admin)</span>
                     </button>
                   </div>
                 </form>
               )}
             </div>
-          )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-          {/* 6-Role RBAC Selector */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#102B3F]">
-                Simulasi &amp; Beralih Cepat Hak Akses 6 Role Pengguna:
-              </span>
-              <span className="text-xs text-[#087A48] font-semibold">
-                Role Aktif: {ROLE_DISPLAY_NAMES[activeRole].toUpperCase()} (
-                {activeApprovalStatus.toUpperCase()})
-              </span>
+  // ============================================================================
+  // GATE 2: AUTHENTICATED PORTAL WORKSPACE (STRICTLY SCOPED TO LOGGED-IN ROLE)
+  // ============================================================================
+  const currentRoleInfo = ROLE_DESCRIPTIONS[activeRole];
+
+  return (
+    <div className="min-h-screen bg-[#F5F7F5] py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        {/* Top Authenticated User Header — Shows ONLY the logged-in account's own role and logout button */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs no-print">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-[#087A48] uppercase tracking-wider">
+                  PORTAL MTs NU NURUSSALAM KUDUS · HAK AKSES: {currentRoleInfo.label.toUpperCase()}
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#102B3F]">
+                Selamat Datang, {loggedInAccount.fullName}
+              </h1>
+              <p className="text-xs text-slate-600">
+                Username:{' '}
+                <strong className="font-mono-tabular text-[#102B3F]">
+                  {loggedInAccount.username}
+                </strong>{' '}
+                · Role:{' '}
+                <strong className="text-[#087A48]">{currentRoleInfo.label}</strong> ·
+                Status Akun:{' '}
+                <strong
+                  className={`uppercase ${
+                    activeApprovalStatus === 'approved'
+                      ? 'text-[#087A48]'
+                      : activeApprovalStatus === 'pending'
+                      ? 'text-amber-700'
+                      : 'text-red-700'
+                  }`}
+                >
+                  {activeApprovalStatus}
+                </strong>
+                {loggedInAccount.linkedNisn && (
+                  <>
+                    {' '}
+                    · NISN Terhubung:{' '}
+                    <strong className="font-mono-tabular text-[#102B3F]">
+                      {loggedInAccount.linkedNisn}
+                    </strong>
+                  </>
+                )}
+              </p>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-              {ROLE_LABELS.map((r) => {
-                const isSelected =
-                  activeRole === r.role && activeApprovalStatus === 'approved';
-                return (
-                  <button
-                    key={r.role}
-                    type="button"
-                    onClick={() => setActiveRole(r.role)}
-                    className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#064D32] text-white border-[#064D32]'
-                        : 'bg-[#F5F7F5] text-[#102B3F] border-slate-200 hover:bg-slate-200/60'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{r.label}</div>
-                    <p
-                      className={`text-[10px] mt-0.5 line-clamp-2 ${
-                        isSelected ? 'text-white/80' : 'text-slate-500'
-                      }`}
-                    >
-                      {r.desc}
-                    </p>
-                  </button>
-                );
-              })}
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  logoutPortalAccount();
+                  showToast('Anda telah keluar dari sesi Portal MTs NU NURUSSALAM KUDUS.');
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl cursor-pointer transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Keluar / Ganti Akun Login</span>
+              </button>
             </div>
           </div>
         </div>
@@ -885,7 +960,7 @@ export const PortalPage: React.FC = () => {
           </div>
         )}
 
-        {/* PENDING APPROVAL SCREEN: Shown when a newly registered or pending account is active */}
+        {/* PENDING APPROVAL SCREEN: Shown when a newly registered or pending account logs in */}
         {activeApprovalStatus !== 'approved' ? (
           <div className="bg-white border-2 border-[#C8A44D] rounded-2xl p-8 text-center max-w-3xl mx-auto space-y-5 shadow-xs">
             <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
@@ -899,92 +974,57 @@ export const PortalPage: React.FC = () => {
                 Akun Baru Anda Sedang Menunggu Persetujuan Super Admin atau Admin Madrasah
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
-                Demi keamanan data akademik siswa, guru, dan wali murid MTs Nurus Salam
-                Kudus, setiap pendaftaran akun baru berstatus <strong>Pending</strong> dan
-                tidak dapat membuka modul internal sebelum diverifikasi oleh{' '}
+                Demi keamanan data akademik siswa, guru, dan wali murid MTs NU NURUSSALAM
+                KUDUS, setiap pendaftaran akun baru berstatus <strong>Pending</strong> dan
+                tidak dapat membuka modul internal sebelum disetujui oleh{' '}
                 <strong>Super Admin</strong> atau <strong>Admin Madrasah</strong>.
               </p>
             </div>
 
-            {loggedInAccount && (
-              <div className="p-4 rounded-xl bg-[#F5F7F5] border border-slate-200 text-left text-xs grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl mx-auto">
-                <div>
-                  <span className="text-slate-500 block">Nama Lengkap</span>
-                  <strong className="text-[#102B3F]">{loggedInAccount.fullName}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Username / Email</span>
-                  <strong className="font-mono-tabular text-[#102B3F]">
-                    {loggedInAccount.username} ({loggedInAccount.email})
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Hak Akses Diajukan</span>
-                  <strong className="text-[#087A48]">
-                    {ROLE_DISPLAY_NAMES[loggedInAccount.role]}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Tanggal Pendaftaran</span>
-                  <strong className="font-mono-tabular text-[#102B3F]">
-                    {loggedInAccount.createdAt}
-                  </strong>
-                </div>
+            <div className="p-4 rounded-xl bg-[#F5F7F5] border border-slate-200 text-left text-xs grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl mx-auto">
+              <div>
+                <span className="text-slate-500 block">Nama Lengkap</span>
+                <strong className="text-[#102B3F]">{loggedInAccount.fullName}</strong>
               </div>
-            )}
+              <div>
+                <span className="text-slate-500 block">Username / Email</span>
+                <strong className="font-mono-tabular text-[#102B3F]">
+                  {loggedInAccount.username} ({loggedInAccount.email})
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Hak Akses Diajukan</span>
+                <strong className="text-[#087A48]">{currentRoleInfo.label}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Tanggal Pendaftaran</span>
+                <strong className="font-mono-tabular text-[#102B3F]">
+                  {loggedInAccount.createdAt}
+                </strong>
+              </div>
+            </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveRole('super_admin');
-                  setActiveModule('user_management');
-                  showToast(
-                    'Beralih ke Super Admin — Silakan setujui akun pending pada tabel di bawah.'
-                  );
-                }}
+                onClick={logoutPortalAccount}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-xl cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Buka sebagai Super Admin untuk Menyetujui Akun Ini</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRole('admin_madrasah');
-                  setActiveModule('user_management');
-                  showToast(
-                    'Beralih ke Admin Madrasah — Silakan setujui akun pending pada tabel di bawah.'
-                  );
-                }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#b8933e] rounded-xl cursor-pointer"
-              >
-                <KeyRound className="w-4 h-4" />
-                <span>Buka sebagai Admin Madrasah untuk Menyetujui</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={logoutPortalAccount}
-                className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                Keluar Sesi
+                <LogOut className="w-4 h-4" />
+                <span>Keluar &amp; Kembali ke Halaman Login</span>
               </button>
             </div>
           </div>
         ) : (
-          /* Workspace Layout: Left Module Navigation + Main Content */
+          /* Workspace Layout: Left Module Navigation (ONLY ALLOWED MODULES) + Main Content */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Sidebar Modules */}
-            <aside className="lg:col-span-3 space-y-2 no-print">
+            {/* Left Sidebar Modules — Strictly renders ONLY modules permitted for activeRole */}
+            <aside className="lg:col-span-3 space-y-3 no-print">
               <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-1">
-                {MODULE_TABS.map((tab) => {
-                  const allowed = canRoleAccessModule(
-                    activeRole,
-                    tab.id,
-                    activeApprovalStatus
-                  );
+                <div className="px-3 py-1.5 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
+                  Menu Hak Akses ({allowedModuleTabs.length})
+                </div>
+                {allowedModuleTabs.map((tab) => {
                   const Icon = tab.icon;
                   const isCurrent = activeModule === tab.id;
                   const showPendingCount =
@@ -993,21 +1033,18 @@ export const PortalPage: React.FC = () => {
                     <button
                       key={tab.id}
                       type="button"
-                      disabled={!allowed}
-                      onClick={() => allowed && setActiveModule(tab.id)}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
+                      onClick={() => setActiveModule(tab.id)}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                         isCurrent
                           ? 'bg-[#087A48] text-white'
-                          : allowed
-                          ? 'text-[#102B3F] hover:bg-[#F5F7F5] cursor-pointer'
-                          : 'text-slate-400 opacity-60 cursor-not-allowed'
+                          : 'text-[#102B3F] hover:bg-[#F5F7F5]'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 text-left">
                         <Icon className="w-4 h-4 shrink-0" />
                         <span>{tab.label}</span>
                       </span>
-                      {showPendingCount && allowed ? (
+                      {showPendingCount && (
                         <span
                           className={`font-mono-tabular text-[11px] font-extrabold px-1.5 py-0.5 rounded ${
                             isCurrent
@@ -1017,8 +1054,6 @@ export const PortalPage: React.FC = () => {
                         >
                           {pendingAccounts.length}
                         </span>
-                      ) : (
-                        !allowed && <Lock className="w-3.5 h-3.5 shrink-0" />
                       )}
                     </button>
                   );
@@ -1029,17 +1064,15 @@ export const PortalPage: React.FC = () => {
               <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
                 <div className="font-extrabold text-[#102B3F] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#087A48]" />
-                  <span>Hak Akses: {ROLE_DISPLAY_NAMES[activeRole]}</span>
+                  <span>Hak Akses Anda: {currentRoleInfo.label}</span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
-                  {ROLE_LABELS.find((r) => r.role === activeRole)?.desc}
-                </p>
+                <p className="text-slate-600 leading-relaxed">{currentRoleInfo.desc}</p>
               </div>
             </aside>
 
             {/* Main Workspace Panel */}
             <main className="lg:col-span-9 space-y-6">
-              {/* MODULE 0: MANAJEMEN AKUN, PERSETUJUAN PENDING & EDIT PASSWORD (SUPER ADMIN & ADMIN) */}
+              {/* MODULE 0: MANAJEMEN AKUN, PERSETUJUAN PENDING & EDIT PASSWORD (ONLY SUPER ADMIN & ADMIN) */}
               {activeModule === 'user_management' &&
                 canRoleAccessModule(
                   activeRole,
@@ -1061,17 +1094,6 @@ export const PortalPage: React.FC = () => {
                             Akun baru yang mendaftar berada dalam status Pending sampai disetujui oleh Super Admin atau Admin.
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAuthTab('register');
-                            setShowAuthModal(true);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#b8933e] rounded-lg cursor-pointer shrink-0"
-                        >
-                          <UserPlus className="w-3.5 h-3.5" />
-                          <span>+ Simulasikan Daftar Akun Baru</span>
-                        </button>
                       </div>
 
                       {pendingAccounts.length === 0 ? (
@@ -1113,7 +1135,7 @@ export const PortalPage: React.FC = () => {
                                     <div className="text-slate-500">{acc.email}</div>
                                   </td>
                                   <td className="py-3 px-3 font-bold text-[#102B3F]">
-                                    {ROLE_DISPLAY_NAMES[acc.role]}
+                                    {ROLE_DESCRIPTIONS[acc.role].label}
                                     {acc.linkedNisn && (
                                       <div className="font-mono-tabular text-[11px] text-slate-500">
                                         NISN: {acc.linkedNisn}
@@ -1368,7 +1390,7 @@ export const PortalPage: React.FC = () => {
                                     {acc.username}
                                   </td>
                                   <td className="py-3 px-3 font-bold text-[#102B3F]">
-                                    {ROLE_DISPLAY_NAMES[acc.role]}
+                                    {ROLE_DESCRIPTIONS[acc.role].label}
                                   </td>
                                   <td className="py-3 px-3 font-mono-tabular">
                                     <div className="flex items-center gap-2">
@@ -1463,7 +1485,7 @@ export const PortalPage: React.FC = () => {
                             Pengaturan Konten Utama Website (Hero, Statistik, Visi &amp; Video)
                           </h2>
                           <p className="text-xs text-slate-500">
-                            Setiap perubahan langsung memperbarui tampilan halaman publik secara real-time.
+                            Setiap perubahan langsung memperbarui tampilan halaman publik MTs NU NURUSSALAM KUDUS secara real-time.
                           </p>
                         </div>
                         <button
@@ -1736,7 +1758,7 @@ export const PortalPage: React.FC = () => {
                           await addPartnerItem({
                             name: newPartnerName.trim(),
                             category: newPartnerCategory,
-                            description: 'Mitra resmi MTs Nurus Salam Kudus',
+                            description: 'Mitra resmi MTs NU NURUSSALAM KUDUS',
                             websiteUrl: '',
                             logoText: newPartnerName.trim().slice(0, 2).toUpperCase(),
                             isVisible: true,
@@ -1873,7 +1895,7 @@ export const PortalPage: React.FC = () => {
                         Media Library &amp; Dokumentasi Foto Asli Madrasah
                       </h2>
                       <p className="text-xs text-slate-500">
-                        Kelola 4 foto utama MTs Nurus Salam Kudus (Gedung, Laboratorium Komputer, Pembelajaran Komputer, Siswa &amp; Guru) atau unggah dokumentasi baru.
+                        Kelola 4 foto utama MTs NU NURUSSALAM KUDUS (Gedung, Laboratorium Komputer, Pembelajaran Komputer, Siswa &amp; Guru) atau unggah dokumentasi baru.
                       </p>
                     </div>
 
@@ -2544,10 +2566,10 @@ export const PortalPage: React.FC = () => {
                             </span>
                           </p>
                           <h2 className="text-lg font-extrabold text-[#102B3F] mt-0.5">
-                            Klasemen Akademik Kelas {selectedRankingClass} — Semester Ganjil 2027/2028
+                            Klasemen Akademik Kelas {selectedRankingClass} — MTs NU NURUSSALAM KUDUS
                           </h2>
                           <p className="text-xs text-slate-500">
-                            Wali Murid dapat memantau hasil belajar seluruh siswa dalam satu kelas berdasarkan peringkat, sekaligus memilih anak didiknya untuk melihat rincian nilai per mata pelajaran.
+                            Wali Murid dapat memantau hasil belajar seluruh siswa dalam satu kelas berdasarkan peringkat, sekaligus memeriksa rincian nilai anak didiknya secara detail.
                           </p>
                         </div>
 
@@ -2745,7 +2767,7 @@ export const PortalPage: React.FC = () => {
                             {verifiedStudent?.className})
                           </h2>
                           <p className="text-xs text-slate-500">
-                            MTs Nurus Salam Gebog, Kudus · Tahun Ajaran 2027/2028 · Semester Ganjil
+                            MTs NU NURUSSALAM KUDUS · Gebog, Kudus · Tahun Ajaran 2027/2028 · Semester Ganjil
                           </p>
                         </div>
 

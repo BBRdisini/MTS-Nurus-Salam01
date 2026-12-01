@@ -13,7 +13,7 @@ import { useSchool } from '../context/SchoolContext';
 import { PWAInstallButton } from './PWAInstallPrompt';
 
 export const TopAndNavbar: React.FC = () => {
-  const { cms, firebaseUser, activeRole } = useSchool();
+  const { cms, loggedInAccount } = useSchool();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -63,10 +63,15 @@ export const TopAndNavbar: React.FC = () => {
               {cms.topBar.contactInfo}
             </span>
             <span aria-hidden="true" className="text-white/30 hidden md:inline">·</span>
-            <span className="hidden sm:inline-flex items-center gap-1 text-white/85">
+            <a
+              href="https://www.google.com/maps?q=-6.7542,110.8429"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1 text-white/85 hover:text-[#C8A44D] transition-colors"
+            >
               <MapPin className="w-3.5 h-3.5 text-[#C8A44D]" />
               <span>{cms.topBar.locationLabel}</span>
-            </span>
+            </a>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -75,7 +80,7 @@ export const TopAndNavbar: React.FC = () => {
                 href={cms.topBar.instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Instagram Resmi MTs Nurus Salam Kudus"
+                aria-label="Instagram Resmi MTs NU NURUSSALAM KUDUS"
                 className="hover:text-[#C8A44D] transition-colors"
               >
                 Instagram
@@ -85,7 +90,7 @@ export const TopAndNavbar: React.FC = () => {
                 href={cms.topBar.tiktokUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="TikTok Resmi MTs Nurus Salam Kudus"
+                aria-label="TikTok Resmi MTs NU NURUSSALAM KUDUS"
                 className="hover:text-[#C8A44D] transition-colors"
               >
                 TikTok
@@ -95,7 +100,7 @@ export const TopAndNavbar: React.FC = () => {
                 href={cms.topBar.facebookUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Facebook Resmi MTs Nurus Salam Kudus"
+                aria-label="Facebook Resmi MTs NU NURUSSALAM KUDUS"
                 className="hidden sm:inline hover:text-[#C8A44D] transition-colors"
               >
                 Facebook
@@ -105,7 +110,7 @@ export const TopAndNavbar: React.FC = () => {
                 href={cms.topBar.youtubeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="YouTube Resmi MTs Nurus Salam Kudus"
+                aria-label="YouTube Resmi MTs NU NURUSSALAM KUDUS"
                 className="hidden sm:inline hover:text-[#C8A44D] transition-colors"
               >
                 YouTube
@@ -130,7 +135,7 @@ export const TopAndNavbar: React.FC = () => {
             to="/"
             className="text-lg font-extrabold tracking-tight text-[#064D32] whitespace-nowrap shrink-0"
           >
-            MTs Nurus Salam Kudus
+            MTs NU NURUSSALAM KUDUS
           </Link>
 
           {/* Zone 2: Navigation Links */}
@@ -164,13 +169,13 @@ export const TopAndNavbar: React.FC = () => {
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {openDropdown === 'profil' && (
-                <div className="absolute left-0 top-full w-52 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                <div className="absolute left-0 top-full w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
                   <button
                     type="button"
                     onClick={() => scrollToSection('tentang')}
                     className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
                   >
-                    Tentang MTs Nurus Salam
+                    Tentang MTs NU NURUSSALAM KUDUS
                   </button>
                   <button
                     type="button"
@@ -281,8 +286,8 @@ export const TopAndNavbar: React.FC = () => {
             >
               <ShieldCheck className="w-4 h-4 text-[#087A48]" />
               <span>
-                {firebaseUser
-                  ? `Portal (${activeRole.replace('_', ' ')})`
+                {loggedInAccount
+                  ? `Portal (${loggedInAccount.username})`
                   : 'Login Portal'}
               </span>
             </Link>
@@ -385,7 +390,7 @@ export const FooterAndFloatingWA: React.FC = () => {
             {/* Col 1: Identity */}
             <div className="space-y-3">
               <div className="text-lg font-extrabold tracking-tight text-white">
-                MTs Nurus Salam Kudus
+                MTs NU NURUSSALAM KUDUS
               </div>
               <p className="text-xs text-[#C8A44D] font-medium">
                 Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah
@@ -434,6 +439,15 @@ export const FooterAndFloatingWA: React.FC = () => {
                 <p className="font-mono-tabular">
                   WhatsApp Resmi: {cms.topBar.whatsappDisplay}
                 </p>
+                <a
+                  href="https://www.google.com/maps?q=-6.7542,110.8429"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-[#C8A44D] hover:underline"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Buka Lokasi Google Maps (-6.7542, 110.8429)</span>
+                </a>
                 <p className="text-xs text-white/70">
                   {cms.contact.operationalHours}
                 </p>
@@ -491,7 +505,7 @@ export const FooterAndFloatingWA: React.FC = () => {
           </div>
 
           <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
-            <p>© {new Date().getFullYear()} MTs Nurus Salam Kudus. Hak Cipta Dilindungi.</p>
+            <p>© {new Date().getFullYear()} MTs NU NURUSSALAM KUDUS. Hak Cipta Dilindungi.</p>
             <p>Sistem Informasi Madrasah Terintegrasi · Gebog, Kudus, Jawa Tengah</p>
           </div>
         </div>
@@ -502,7 +516,7 @@ export const FooterAndFloatingWA: React.FC = () => {
         href={cms.topBar.whatsappLink}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Hubungi WhatsApp Resmi MTs Nurus Salam Kudus"
+        aria-label="Hubungi WhatsApp Resmi MTs NU NURUSSALAM KUDUS"
         className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#087A48] hover:bg-[#064D32] text-white text-xs font-semibold shadow-lg border border-white/20 transition-transform duration-200 hover:-translate-y-0.5"
       >
         <MessageCircle className="w-4 h-4 text-[#C8A44D]" />

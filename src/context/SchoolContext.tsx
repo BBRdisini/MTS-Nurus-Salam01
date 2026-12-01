@@ -300,7 +300,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-superadmin',
     username: 'superadmin',
     email: 'superadmin@mtsnurussalam.sch.id',
-    fullName: 'Kepala & Super Admin MTs Nurus Salam',
+    fullName: 'Kepala & Super Admin MTs NU NURUSSALAM KUDUS',
     role: 'super_admin',
     password: 'SuperAdmin2027!',
     approvalStatus: 'approved',
@@ -921,7 +921,7 @@ const INITIAL_SPMB: SpmbApplicantRecord[] = [
 export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [cms, setCms] = useState<MadrasahCmsState>(() => {
     try {
-      const cached = localStorage.getItem('mts_ns_cms_v2');
+      const cached = localStorage.getItem('mts_nu_ns_cms_v3');
       if (cached) return { ...INITIAL_CMS_STATE, ...JSON.parse(cached) };
     } catch {
       // ignore storage error
@@ -931,7 +931,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [userAccounts, setUserAccounts] = useState<ManagedUserAccount[]>(() => {
     try {
-      const cached = localStorage.getItem('mts_ns_accounts_v2');
+      const cached = localStorage.getItem('mts_nu_ns_accounts_v3');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -945,19 +945,60 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   const [loggedInAccount, setLoggedInAccount] = useState<ManagedUserAccount | null>(() => {
-    return INITIAL_USER_ACCOUNTS[0];
+    try {
+      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+      if (cachedAcc) {
+        return JSON.parse(cachedAcc);
+      }
+    } catch {
+      // ignore
+    }
+    return null;
   });
 
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [activeRole, setActiveRoleState] = useState<UserRole>('super_admin');
+  const [activeRole, setActiveRoleState] = useState<UserRole>(() => {
+    try {
+      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+      if (cachedAcc) {
+        const parsed = JSON.parse(cachedAcc);
+        if (parsed?.role) return parsed.role as UserRole;
+      }
+    } catch {
+      // ignore
+    }
+    return 'super_admin';
+  });
   const [activeApprovalStatus, setActiveApprovalStatus] =
-    useState<AccountApprovalStatus>('approved');
-  const [verifiedChildNisn, setVerifiedChildNisn] = useState<string>('0128391001');
+    useState<AccountApprovalStatus>(() => {
+      try {
+        const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+        if (cachedAcc) {
+          const parsed = JSON.parse(cachedAcc);
+          if (parsed?.approvalStatus) return parsed.approvalStatus as AccountApprovalStatus;
+        }
+      } catch {
+        // ignore
+      }
+      return 'approved';
+    });
+  const [verifiedChildNisn, setVerifiedChildNisn] = useState<string>(() => {
+    try {
+      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+      if (cachedAcc) {
+        const parsed = JSON.parse(cachedAcc);
+        if (parsed?.linkedNisn) return parsed.linkedNisn;
+      }
+    } catch {
+      // ignore
+    }
+    return '0128391001';
+  });
 
   const [spmbList, setSpmbList] = useState<SpmbApplicantRecord[]>(() => {
     try {
-      const cached = localStorage.getItem('mts_ns_spmb_v2');
+      const cached = localStorage.getItem('mts_nu_ns_spmb_v3');
       if (cached) return JSON.parse(cached);
     } catch {
       // ignore
@@ -986,7 +1027,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_ns_cms_v2', JSON.stringify(cms));
+      localStorage.setItem('mts_nu_ns_cms_v3', JSON.stringify(cms));
     } catch {
       // ignore
     }
@@ -994,7 +1035,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_ns_accounts_v2', JSON.stringify(userAccounts));
+      localStorage.setItem('mts_nu_ns_accounts_v3', JSON.stringify(userAccounts));
     } catch {
       // ignore
     }
@@ -1002,7 +1043,19 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_ns_spmb_v2', JSON.stringify(spmbList));
+      if (loggedInAccount) {
+        sessionStorage.setItem('mts_nu_ns_session_v3', JSON.stringify(loggedInAccount));
+      } else {
+        sessionStorage.removeItem('mts_nu_ns_session_v3');
+      }
+    } catch {
+      // ignore
+    }
+  }, [loggedInAccount]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_spmb_v3', JSON.stringify(spmbList));
     } catch {
       // ignore
     }

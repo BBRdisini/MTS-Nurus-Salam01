@@ -389,17 +389,17 @@ export function formatFonnteNotificationMessage(params: {
   regNumber?: string;
   statusLabel?: string;
 }): string {
-  const header = `*MTs NURUS SALAM KUDUS*\n_Gebog, Kudus, Jawa Tengah_\n\nAssalamu'alaikum Wr. Wb., Yth. *${params.recipientName}*,`;
+  const header = `*MTs NU NURUSSALAM KUDUS*\n_Gebog, Kudus, Jawa Tengah_\n\nAssalamu'alaikum Wr. Wb., Yth. *${params.recipientName}*,`;
   const footer = `\n\nInformasi resmi: https://wa.me/6285700178277\nWassalamu'alaikum Wr. Wb.`;
 
   switch (params.type) {
     case 'registration':
       return `${header}\n\nPendaftaran SPMB Tahun Ajaran 2027/2028 telah kami terima dengan Nomor Pendaftaran: *${params.regNumber || '-'}*.\nSilakan simpan bukti pendaftaran dan pantau status verifikasi melalui portal SPMB.${footer}`;
     case 'payment_verified':
-      return `${header}\n\nPembayaran dan berkas pendaftaran SPMB Nomor *${params.regNumber || '-'}* telah *TERVERIFIKASI* oleh Panitia SPMB MTs Nurus Salam Kudus.${footer}`;
+      return `${header}\n\nPembayaran dan berkas pendaftaran SPMB Nomor *${params.regNumber || '-'}* telah *TERVERIFIKASI* oleh Panitia SPMB MTs NU NURUSSALAM KUDUS.${footer}`;
     case 'selection_result':
       return `${header}\n\nHasil Seleksi SPMB 2027/2028 untuk Nomor *${params.regNumber || '-'}*: *${params.statusLabel || 'TERVERIFIKASI'}*.\nSilakan buka portal SPMB untuk tahapan daftar ulang.${footer}`;
     case 'academic_report':
-      return `${header}\n\nPembaruan data akademik dan Rapor Digital peserta didik telah diterbitkan di Portal Akademik MTs Nurus Salam Kudus (${params.statusLabel || 'Semester Aktif'}).${footer}`;
+      return `${header}\n\nPembaruan data akademik dan Rapor Digital peserta didik telah diterbitkan di Portal Akademik MTs NU NURUSSALAM KUDUS (${params.statusLabel || 'Semester Aktif'}).${footer}`;
   }
 }

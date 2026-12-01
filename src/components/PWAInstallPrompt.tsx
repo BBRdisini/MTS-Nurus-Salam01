@@ -77,7 +77,7 @@ export const PWAInstallButton: React.FC = () => {
           }
         }}
         className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-white/90 hover:text-white border border-white/20 rounded-md hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
-        aria-label="Pasang Aplikasi PWA MTs Nurus Salam"
+        aria-label="Pasang Aplikasi PWA MTs NU NURUSSALAM KUDUS"
       >
         <Download className="w-3.5 h-3.5" />
         <span>Instal Aplikasi</span>
@@ -93,7 +93,7 @@ export const PWAInstallButton: React.FC = () => {
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl border border-slate-200 text-[#102B3F]">
             <div className="flex items-center justify-between mb-3">
               <h3 id="pwa-guide-title" className="text-base font-bold">
-                Pasang Aplikasi MTs Nurus Salam Kudus
+                Pasang Aplikasi MTs NU NURUSSALAM KUDUS
               </h3>
               <button
                 type="button"
@@ -111,7 +111,7 @@ export const PWAInstallButton: React.FC = () => {
               </p>
             ) : (
               <p className="text-sm text-slate-600 leading-relaxed">
-                Klik ikon <strong>Instal Aplikasi</strong> pada bilah alamat browser (Chrome / Edge) atau menu browser Anda untuk memasang Portal MTs Nurus Salam Kudus di perangkat Anda.
+                Klik ikon <strong>Instal Aplikasi</strong> pada bilah alamat browser (Chrome / Edge) atau menu browser Anda untuk memasang Portal MTs NU NURUSSALAM KUDUS di perangkat Anda.
               </p>
             )}
             <button

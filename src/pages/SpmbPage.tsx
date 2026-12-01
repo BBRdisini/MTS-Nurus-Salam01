@@ -117,7 +117,7 @@ export const SpmbPage: React.FC = () => {
                 {cms.spmbConfig.academicYear}
               </p>
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
-                SPMB Online MTs Nurus Salam Kudus
+                SPMB Online MTs NU NURUSSALAM KUDUS
               </h1>
               <p className="text-sm text-white/85 leading-relaxed">
                 Layanan pendaftaran siswa baru terintegrasi dengan verifikasi dokumen digital, pilihan pembayaran Transfer / QRIS / Tunai, cetak bukti pendaftaran PDF, dan notifikasi WhatsApp otomatis.
@@ -666,7 +666,7 @@ export const SpmbPage: React.FC = () => {
                       3. Pembayaran Tunai
                     </div>
                     <p>
-                      Datang langsung ke Sekretariat Panitia SPMB MTs Nurus Salam Gebog, Kudus dengan membawa cetak Bukti Pendaftaran.
+                      Datang langsung ke Sekretariat Panitia SPMB MTs NU NURUSSALAM KUDUS (Gebog, Kudus) dengan membawa cetak Bukti Pendaftaran.
                     </p>
                   </div>
                 </div>
@@ -708,7 +708,7 @@ export const SpmbPage: React.FC = () => {
                       BUKTI PENDAFTARAN RESMI SPMB {cms.spmbConfig.academicYear}
                     </p>
                     <h2 className="text-xl font-extrabold text-[#102B3F] mt-0.5">
-                      MTs Nurus Salam Gebog Kudus
+                      MTs NU NURUSSALAM KUDUS
                     </h2>
                     <p className="text-xs text-slate-500">
                       Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah · WA:{' '}

@@ -57,5 +57,5 @@ app.get('*', (_req, res) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`MTs Nurus Salam Kudus server listening on port ${PORT}`);
+  console.log(`MTs NU NURUSSALAM KUDUS server listening on port ${PORT}`);
 });

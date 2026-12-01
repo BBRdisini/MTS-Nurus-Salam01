@@ -226,7 +226,7 @@ export const HomePage: React.FC = () => {
         >
           <ResilientImage
             src={cms.hero.backgroundImageUrl}
-            alt="Gedung Utama MTs Nurus Salam Kudus"
+            alt="Gedung Utama MTs NU NURUSSALAM KUDUS"
             className="w-full h-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#064D32]/95 via-[#102B3F]/80 to-[#064D32]/65" />
@@ -273,7 +273,7 @@ export const HomePage: React.FC = () => {
       {/* SECTION 04 — STATISTICS COUNTER (5 Horizontal White Cards) */}
       <section
         id="statistik"
-        aria-label="Statistik MTs Nurus Salam Kudus"
+        aria-label="Statistik MTs NU NURUSSALAM KUDUS"
         className="relative z-20 -mt-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
       >
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -315,7 +315,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 05 — TENTANG MTs NURUS SALAM (Editorial Asymmetric Split) */}
+      {/* SECTION 05 — TENTANG MTs NU NURUSSALAM KUDUS (Editorial Asymmetric Split) */}
       <section
         id="tentang"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-24 gsap-reveal"
@@ -326,13 +326,13 @@ export const HomePage: React.FC = () => {
             <div ref={aboutImgRef} className="w-full h-full">
               <ResilientImage
                 src={cms.about.imageUrl}
-                alt="Gedung MTs Nurus Salam Gebog Kudus"
+                alt="Gedung MTs NU NURUSSALAM KUDUS"
                 className="w-full h-full object-cover"
               />
             </div>
             <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-4">
               <p className="text-xs font-bold text-[#087A48]">
-                MTs Nurus Salam · Gebog, Kudus, Jawa Tengah
+                MTs NU NURUSSALAM KUDUS · Gebog, Kudus, Jawa Tengah
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
                 {cms.about.foundedYearNote}
@@ -503,7 +503,7 @@ export const HomePage: React.FC = () => {
             <div className="rounded-xl border border-slate-200 bg-[#F5F7F5] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#102B3F]">
-                  Ruang Showcase Mitra &amp; Kerja Sama Resmi MTs Nurus Salam
+                  Ruang Showcase Mitra &amp; Kerja Sama Resmi MTs NU NURUSSALAM KUDUS
                 </p>
                 <p className="text-xs text-slate-600">
                   Data mitra ditampilkan hanya setelah dikonfirmasi dan diunggah oleh Admin Madrasah melalui modul CMS (nama mitra, logo, kategori, dan tautan resmi).
@@ -570,14 +570,14 @@ export const HomePage: React.FC = () => {
                 <>
                   <ResilientImage
                     src={cms.videoProfile.thumbnailUrl}
-                    alt="Thumbnail Video Profil MTs Nurus Salam Kudus"
+                    alt="Thumbnail Video Profil MTs NU NURUSSALAM KUDUS"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#102B3F]/90 via-[#102B3F]/45 to-transparent flex flex-col items-center justify-center p-6 text-center">
                     <button
                       type="button"
                       onClick={() => setShowVideoModal(true)}
-                      aria-label="Putar atau buka kanal YouTube resmi MTs Nurus Salam Kudus"
+                      aria-label="Putar atau buka kanal YouTube resmi MTs NU NURUSSALAM KUDUS"
                       className="w-16 h-16 rounded-full bg-[#C8A44D] hover:bg-[#d8b55d] text-[#102B3F] flex items-center justify-center shadow-lg transition-transform duration-200 hover:scale-105 cursor-pointer"
                     >
                       <Play className="w-7 h-7 fill-current ml-0.5" />
@@ -607,7 +607,7 @@ export const HomePage: React.FC = () => {
               05. Kurikulum &amp; Pengembangan Kompetensi
             </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-[#102B3F] mt-1">
-              Program Unggulan MTs Nurus Salam
+              Program Unggulan MTs NU NURUSSALAM KUDUS
             </h2>
             <p className="text-sm text-slate-600 mt-2">
               Pilih kategori program untuk melihat fokus materi pembelajaran, aktivitas pembiasaan, serta kompetensi yang dikembangkan. Seluruh rincian dapat disesuaikan oleh Admin Madrasah.
@@ -1427,13 +1427,24 @@ export const HomePage: React.FC = () => {
         className="bg-white border-t border-slate-200 py-20 gsap-reveal"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-10">
-            <p className="text-xs font-bold text-[#087A48]">
-              12. Hubungi Kami &amp; Peta Lokasi
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#102B3F] mt-1">
-              Kontak dan Lokasi MTs Nurus Salam Kudus
-            </h2>
+          <div className="mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold text-[#087A48]">
+                12. Hubungi Kami &amp; Peta Lokasi
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#102B3F] mt-1">
+                Kontak dan Lokasi MTs NU NURUSSALAM KUDUS
+              </h2>
+            </div>
+            <a
+              href="https://www.google.com/maps?q=-6.7542,110.8429"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>Buka Peta Lokasi di Google Maps</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
@@ -1449,6 +1460,15 @@ export const HomePage: React.FC = () => {
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {cms.contact.addressNote}
                   </p>
+                  <a
+                    href="https://www.google.com/maps?q=-6.7542,110.8429"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#087A48] hover:underline mt-2"
+                  >
+                    <span>https://www.google.com/maps?q=-6.7542,110.8429</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
                 </div>
 
                 <div>
@@ -1520,10 +1540,8 @@ export const HomePage: React.FC = () => {
 
             <div className="lg:col-span-7 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 min-h-[340px]">
               <iframe
-                title="Peta Wilayah Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah"
-                src={`https://www.google.com/maps?q=${encodeURIComponent(
-                  cms.contact.mapsEmbedQuery
-                )}&output=embed`}
+                title="Peta Lokasi MTs NU NURUSSALAM KUDUS (-6.7542, 110.8429)"
+                src="https://www.google.com/maps?q=-6.7542,110.8429&output=embed"
                 className="w-full h-full min-h-[340px]"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
@@ -1629,7 +1647,7 @@ export const HomePage: React.FC = () => {
           <div className="max-w-lg w-full bg-white rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="video-modal-title" className="text-base font-extrabold text-[#102B3F]">
-                Kanal YouTube Resmi MTs Nurus Salam Kudus
+                Kanal YouTube Resmi MTs NU NURUSSALAM KUDUS
               </h3>
               <button
                 type="button"
@@ -1641,7 +1659,7 @@ export const HomePage: React.FC = () => {
               </button>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Tonton dokumentasi kegiatan dan video profil resmi melalui kanal YouTube MTs Nurus Salam Kudus. Admin Madrasah juga dapat memasukkan URL embed video spesifik melalui menu CMS.
+              Tonton dokumentasi kegiatan dan video profil resmi melalui kanal YouTube MTs NU NURUSSALAM KUDUS. Admin Madrasah juga dapat memasukkan URL embed video spesifik melalui menu CMS.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
