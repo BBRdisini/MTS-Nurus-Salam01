@@ -36,12 +36,29 @@ import {
   AnnouncementItem,
 } from '../data/initialCmsData';
 import {
+  AccountApprovalStatus,
   calculateFinalGrade,
+  canManageAccountAndPassword,
   formatFonnteNotificationMessage,
   generateSpmbRegNumber,
+  NewAccountRegistrationInput,
   SpmbFormInput,
   UserRole,
 } from '../utils/schoolLogic';
+
+export interface ManagedUserAccount {
+  id: string;
+  username: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  password: string;
+  approvalStatus: AccountApprovalStatus;
+  linkedNisn?: string;
+  createdAt: string;
+  approvedBy?: string;
+  notes?: string;
+}
 
 export interface SpmbApplicantRecord {
   id: string;
@@ -145,6 +162,9 @@ interface SchoolContextValue {
   firebaseUser: FirebaseUser | null;
   authReady: boolean;
   activeRole: UserRole;
+  activeApprovalStatus: AccountApprovalStatus;
+  loggedInAccount: ManagedUserAccount | null;
+  userAccounts: ManagedUserAccount[];
   verifiedChildNisn: string;
   spmbList: SpmbApplicantRecord[];
   students: StudentRecord[];
@@ -155,9 +175,34 @@ interface SchoolContextValue {
   auditLogs: AuditLogEntry[];
   setActiveRole: (role: UserRole) => void;
   setVerifiedChildNisn: (nisn: string) => void;
+  loginWithCredentials: (identifier: string, password: string) => {
+    ok: boolean;
+    message: string;
+    account?: ManagedUserAccount;
+  };
+  registerNewAccount: (input: NewAccountRegistrationInput) => {
+    ok: boolean;
+    message: string;
+    account?: ManagedUserAccount;
+  };
+  approveOrRejectAccount: (
+    accountId: string,
+    newStatus: AccountApprovalStatus
+  ) => { ok: boolean; message: string };
+  updateUserAccountCredentials: (params: {
+    accountId: string;
+    newPassword: string;
+    newRole?: UserRole;
+    newLinkedNisn?: string;
+    newFullName?: string;
+  }) => { ok: boolean; message: string };
+  logoutPortalAccount: () => void;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
-  updateCmsState: (updater: (prev: MadrasahCmsState) => MadrasahCmsState, sectionLabel?: string) => Promise<void>;
+  updateCmsState: (
+    updater: (prev: MadrasahCmsState) => MadrasahCmsState,
+    sectionLabel?: string
+  ) => Promise<void>;
   addMediaPhoto: (photo: Omit<MadrasahPhotoAsset, 'id' | 'dateAdded'>) => Promise<void>;
   addNewsItem: (news: Omit<NewsItem, 'id' | 'publishedAt'>) => Promise<void>;
   deleteNewsItem: (id: string) => Promise<void>;
@@ -196,7 +241,7 @@ const INITIAL_STUDENTS: StudentRecord[] = [
   {
     id: 'stu-1',
     nisn: '0128391001',
-    fullName: 'Muhammadidan Al-Faruq',
+    fullName: 'Muhammad Zidan Al-Faruq',
     gender: 'L',
     className: 'VII-A',
     academicYear: '2027/2028',
@@ -215,13 +260,184 @@ const INITIAL_STUDENTS: StudentRecord[] = [
     whatsapp: '085700178277',
     status: 'Aktif',
   },
+  {
+    id: 'stu-3',
+    nisn: '0128391003',
+    fullName: 'Ahmad Faiz Habibi',
+    gender: 'L',
+    className: 'VII-A',
+    academicYear: '2027/2028',
+    parentName: 'Bpk. H. Mulyono',
+    whatsapp: '085700178277',
+    status: 'Aktif',
+  },
+  {
+    id: 'stu-4',
+    nisn: '0128391004',
+    fullName: 'Nabila Zahra Maulida',
+    gender: 'P',
+    className: 'VII-A',
+    academicYear: '2027/2028',
+    parentName: 'Bpk. Lukman Hakim',
+    whatsapp: '085700178277',
+    status: 'Aktif',
+  },
+  {
+    id: 'stu-5',
+    nisn: '0128391005',
+    fullName: 'Rizky Pratama Wijaya',
+    gender: 'L',
+    className: 'VII-A',
+    academicYear: '2027/2028',
+    parentName: 'Bpk. Hendra Wijaya',
+    whatsapp: '085700178277',
+    status: 'Aktif',
+  },
+];
+
+const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
+  {
+    id: 'acc-superadmin',
+    username: 'superadmin',
+    email: 'superadmin@mtsnurussalam.sch.id',
+    fullName: 'Kepala & Super Admin MTs Nurus Salam',
+    role: 'super_admin',
+    password: 'SuperAdmin2027!',
+    approvalStatus: 'approved',
+    createdAt: '2026-11-28',
+    approvedBy: 'System Bootstrap',
+    notes: 'Akses penuh seluruh modul, persetujuan akun, manajemen password, dan Fonnte Gateway',
+  },
+  {
+    id: 'acc-admin',
+    username: 'admin.madrasah',
+    email: 'admin@mtsnurussalam.sch.id',
+    fullName: 'Admin Tata Usaha Madrasah',
+    role: 'admin_madrasah',
+    password: 'AdminNs2027!',
+    approvalStatus: 'approved',
+    createdAt: '2026-11-28',
+    approvedBy: 'Super Admin',
+    notes: 'Mengelola seluruh akun, persetujuan akun baru, lihat & edit password guru/siswa/wali murid, CMS, dan Akademik',
+  },
+  {
+    id: 'acc-panitia',
+    username: 'panitia.spmb',
+    email: 'spmb@mtsnurussalam.sch.id',
+    fullName: 'Ketua Panitia SPMB 2027/2028',
+    role: 'panitia_spmb',
+    password: 'SpmbNs2027!',
+    approvalStatus: 'approved',
+    createdAt: '2026-11-29',
+    approvedBy: 'Super Admin',
+    notes: 'Khusus verifikasi pendaftaran SPMB & konversi calon siswa',
+  },
+  {
+    id: 'acc-guru-1',
+    username: 'guru.arifin',
+    email: 'arifin@mtsnurussalam.sch.id',
+    fullName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
+    role: 'guru',
+    password: 'GuruArifin27',
+    approvalStatus: 'approved',
+    createdAt: '2026-11-29',
+    approvedBy: 'Admin Madrasah',
+    notes: 'Guru Al-Qur’an Hadis & Fikih',
+  },
+  {
+    id: 'acc-guru-2',
+    username: 'guru.nisa',
+    email: 'nisa@mtsnurussalam.sch.id',
+    fullName: 'Ibu Nisa Rahmawati, S.Kom.',
+    role: 'guru',
+    password: 'GuruNisa2027',
+    approvalStatus: 'approved',
+    createdAt: '2026-11-29',
+    approvedBy: 'Admin Madrasah',
+    notes: 'Guru Informatika & Wali Kelas VII-A',
+  },
+  {
+    id: 'acc-siswa-1',
+    username: 'siswa.zidan',
+    email: 'zidan@siswa.mtsnurussalam.sch.id',
+    fullName: 'Muhammad Zidan Al-Faruq',
+    role: 'siswa',
+    password: 'SiswaZidan01',
+    approvalStatus: 'approved',
+    linkedNisn: '0128391001',
+    createdAt: '2026-11-29',
+    approvedBy: 'Admin Madrasah',
+    notes: 'Siswa Kelas VII-A (NISN: 0128391001)',
+  },
+  {
+    id: 'acc-siswa-2',
+    username: 'siswa.aisyah',
+    email: 'aisyah@siswa.mtsnurussalam.sch.id',
+    fullName: 'Aisyah Nurul Izzah',
+    role: 'siswa',
+    password: 'SiswaAisyah02',
+    approvalStatus: 'approved',
+    linkedNisn: '0128391002',
+    createdAt: '2026-11-29',
+    approvedBy: 'Admin Madrasah',
+    notes: 'Siswa Kelas VII-A (NISN: 0128391002)',
+  },
+  {
+    id: 'acc-wali-1',
+    username: 'wali.syafii',
+    email: 'syafii@wali.mtsnurussalam.sch.id',
+    fullName: 'H. Ahmad Syafi’i (Wali dari M. Zidan Al-Faruq)',
+    role: 'wali_murid',
+    password: 'WaliZidan2027',
+    approvalStatus: 'approved',
+    linkedNisn: '0128391001',
+    createdAt: '2026-11-29',
+    approvedBy: 'Admin Madrasah',
+    notes: 'Wali Murid Kelas VII-A — Anak Didik: Muhammad Zidan Al-Faruq (0128391001)',
+  },
+  {
+    id: 'acc-wali-2',
+    username: 'wali.khadijah',
+    email: 'khadijah@wali.mtsnurussalam.sch.id',
+    fullName: 'Hj. Siti Khadijah (Wali dari Aisyah Nurul Izzah)',
+    role: 'wali_murid',
+    password: 'WaliAisyah2027',
+    approvalStatus: 'approved',
+    linkedNisn: '0128391002',
+    createdAt: '2026-11-29',
+    approvedBy: 'Admin Madrasah',
+    notes: 'Wali Murid Kelas VII-A — Anak Didik: Aisyah Nurul Izzah (0128391002)',
+  },
+  {
+    id: 'acc-pending-wali-3',
+    username: 'wali.mulyono',
+    email: 'mulyono@wali.mtsnurussalam.sch.id',
+    fullName: 'Bpk. H. Mulyono (Wali dari Ahmad Faiz Habibi)',
+    role: 'wali_murid',
+    password: 'WaliFaiz2027',
+    approvalStatus: 'pending',
+    linkedNisn: '0128391003',
+    createdAt: '2026-11-30',
+    notes: 'Pendaftaran akun baru Wali Murid — Menunggu persetujuan Super Admin / Admin',
+  },
+  {
+    id: 'acc-pending-guru-3',
+    username: 'guru.fauzan',
+    email: 'fauzan@mtsnurussalam.sch.id',
+    fullName: 'Ust. Ahmad Fauzan, S.Pd.',
+    role: 'guru',
+    password: 'GuruFauzan27',
+    approvalStatus: 'pending',
+    createdAt: '2026-11-30',
+    notes: 'Pendaftaran akun baru Guru Matematika — Menunggu persetujuan Super Admin / Admin',
+  },
 ];
 
 const INITIAL_TEACHERS: TeacherRecord[] = [
   {
     id: 'tch-1',
     nip: '198604122015031001',
-    fullName: 'Ust. Drs. H. M.Arifin, M.Pd.I',
+    fullName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
     subjectSpecialty: 'Al-Qur’an Hadis & Fikih',
     roleTitle: 'Koordinator Kurikulum Keislaman',
     phone: '0857-0017-8277',
@@ -243,7 +459,8 @@ const INITIAL_CLASSES: ClassRoomRecord[] = [
     gradeLevel: 'VII',
     homeroomTeacher: 'Ibu Nisa Rahmawati, S.Kom.',
     academicYear: '2027/2028',
-    scheduleSummary: 'Senin–Sabtu (07.00–13.45 WIB) · Tadarus Pagi & Praktikum Lab Komputer Rabu/Kamis',
+    scheduleSummary:
+      'Senin–Sabtu (07.00–13.45 WIB) · Tadarus Pagi & Praktikum Lab Komputer Rabu/Kamis',
   },
 ];
 
@@ -269,7 +486,8 @@ const INITIAL_SUBJECTS: SubjectRecord[] = [
     code: 'DIG-TIK',
     name: 'Informatika & Literasi Digital',
     category: 'Teknologi & Bahasa',
-    curriculumFormat: 'Praktikum Laboratorium Komputer (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)',
+    curriculumFormat:
+      'Praktikum Laboratorium Komputer (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)',
     kkm: 75,
   },
   {
@@ -277,16 +495,96 @@ const INITIAL_SUBJECTS: SubjectRecord[] = [
     code: 'UMM-MTK',
     name: 'Matematika',
     category: 'Akademik Umum',
-    curriculumFormat: 'Kurikulum Merdeka / Nasional (25% Tugas, 25% UTS, 30% UAS, 20% Proyek)',
+    curriculumFormat:
+      'Kurikulum Merdeka / Nasional (25% Tugas, 25% UTS, 30% UAS, 20% Proyek)',
     kkm: 72,
   },
 ];
 
 const INITIAL_GRADES: StudentGradeRecord[] = [
+  // 1. Aisyah Nurul Izzah (0128391002) - Rank 1 in VII-A (~93.2)
   {
-    id: 'grd-1',
+    id: 'grd-201',
+    studentNisn: '0128391002',
+    studentName: 'Aisyah Nurul Izzah',
+    className: 'VII-A',
+    subjectCode: 'PAI-QH',
+    subjectName: 'Al-Qur’an Hadis & Tahsin',
+    semester: 'Ganjil 2027/2028',
+    tugas: 95,
+    uts: 93,
+    uas: 94,
+    praktik: 96,
+    finalScore: 94.4,
+    predicate: 'A',
+    description: 'Sangat Baik — Bacaan tartil sesuai makharijul huruf dan hafalan Juz 30 mutqin.',
+    attendanceHadir: 114,
+    attendanceIzin: 0,
+    attendanceSakit: 0,
+  },
+  {
+    id: 'grd-202',
+    studentNisn: '0128391002',
+    studentName: 'Aisyah Nurul Izzah',
+    className: 'VII-A',
+    subjectCode: 'PAI-FQ',
+    subjectName: 'Fikih Ibadah',
+    semester: 'Ganjil 2027/2028',
+    tugas: 94,
+    uts: 92,
+    uas: 93,
+    praktik: 95,
+    finalScore: 93.4,
+    predicate: 'A',
+    description: 'Sangat Baik — Menguasai tata cara thaharah dan shalat berjamaah dengan sempurna.',
+    attendanceHadir: 114,
+    attendanceIzin: 0,
+    attendanceSakit: 0,
+  },
+  {
+    id: 'grd-203',
+    studentNisn: '0128391002',
+    studentName: 'Aisyah Nurul Izzah',
+    className: 'VII-A',
+    subjectCode: 'DIG-TIK',
+    subjectName: 'Informatika & Literasi Digital',
+    semester: 'Ganjil 2027/2028',
+    tugas: 92,
+    uts: 90,
+    uas: 94,
+    praktik: 95,
+    finalScore: 92.7,
+    predicate: 'A',
+    description: 'Sangat Baik — Mahir mengoperasikan aplikasi perkantoran dan pengolahan data.',
+    attendanceHadir: 114,
+    attendanceIzin: 0,
+    attendanceSakit: 0,
+  },
+  {
+    id: 'grd-204',
+    studentNisn: '0128391002',
+    studentName: 'Aisyah Nurul Izzah',
+    className: 'VII-A',
+    subjectCode: 'UMM-MTK',
+    subjectName: 'Matematika',
+    semester: 'Ganjil 2027/2028',
+    tugas: 92,
+    uts: 91,
+    uas: 93,
+    praktik: 93,
+    finalScore: 92.3,
+    predicate: 'A',
+    description: 'Sangat Baik — Kemampuan penalaran aljabar dan aritmatika sosial sangat unggul.',
+    attendanceHadir: 114,
+    attendanceIzin: 0,
+    attendanceSakit: 0,
+  },
+
+  // 2. Muhammad Zidan Al-Faruq (0128391001) - Rank 2 in VII-A (~89.7)
+  {
+    id: 'grd-101',
     studentNisn: '0128391001',
-    studentName: 'Muhammadidan Al-Faruq',
+    studentName: 'Muhammad Zidan Al-Faruq',
     className: 'VII-A',
     subjectCode: 'PAI-QH',
     subjectName: 'Al-Qur’an Hadis & Tahsin',
@@ -297,15 +595,34 @@ const INITIAL_GRADES: StudentGradeRecord[] = [
     praktik: 94,
     finalScore: 90.9,
     predicate: 'A',
-    description: 'Sangat Baik — Menguasai seluruh kompetensi dengan sangat memuaskan.',
+    description: 'Sangat Baik — Menguasai seluruh kompetensi tahsin dan tajwid dengan sangat memuaskan.',
     attendanceHadir: 112,
     attendanceIzin: 1,
-    attendanceSakit: 0,
+    attendanceSakit: 1,
   },
   {
-    id: 'grd-2',
+    id: 'grd-102',
     studentNisn: '0128391001',
-    studentName: 'Muhammadidan Al-Faruq',
+    studentName: 'Muhammad Zidan Al-Faruq',
+    className: 'VII-A',
+    subjectCode: 'PAI-FQ',
+    subjectName: 'Fikih Ibadah',
+    semester: 'Ganjil 2027/2028',
+    tugas: 89,
+    uts: 88,
+    uas: 90,
+    praktik: 92,
+    finalScore: 89.7,
+    predicate: 'A',
+    description: 'Sangat Baik — Praktik ibadah fardhu dan sunnah dilaksanakan dengan tertib.',
+    attendanceHadir: 112,
+    attendanceIzin: 1,
+    attendanceSakit: 1,
+  },
+  {
+    id: 'grd-103',
+    studentNisn: '0128391001',
+    studentName: 'Muhammad Zidan Al-Faruq',
     className: 'VII-A',
     subjectCode: 'DIG-TIK',
     subjectName: 'Informatika & Literasi Digital',
@@ -316,10 +633,263 @@ const INITIAL_GRADES: StudentGradeRecord[] = [
     praktik: 92,
     finalScore: 88.9,
     predicate: 'A',
-    description: 'Sangat Baik — Menguasai seluruh kompetensi dengan sangat memuaskan.',
+    description: 'Sangat Baik — Menguasai praktikum laboratorium komputer dan presentasi digital.',
     attendanceHadir: 112,
     attendanceIzin: 1,
-    attendanceSakit: 0,
+    attendanceSakit: 1,
+  },
+  {
+    id: 'grd-104',
+    studentNisn: '0128391001',
+    studentName: 'Muhammad Zidan Al-Faruq',
+    className: 'VII-A',
+    subjectCode: 'UMM-MTK',
+    subjectName: 'Matematika',
+    semester: 'Ganjil 2027/2028',
+    tugas: 88,
+    uts: 87,
+    uas: 90,
+    praktik: 91,
+    finalScore: 89.0,
+    predicate: 'A',
+    description: 'Sangat Baik — Menyelesaikan pemecahan masalah himpunan dan bilangan bulat dengan tepat.',
+    attendanceHadir: 112,
+    attendanceIzin: 1,
+    attendanceSakit: 1,
+  },
+
+  // 3. Ahmad Faiz Habibi (0128391003) - Rank 3 in VII-A (~86.0)
+  {
+    id: 'grd-301',
+    studentNisn: '0128391003',
+    studentName: 'Ahmad Faiz Habibi',
+    className: 'VII-A',
+    subjectCode: 'PAI-QH',
+    subjectName: 'Al-Qur’an Hadis & Tahsin',
+    semester: 'Ganjil 2027/2028',
+    tugas: 87,
+    uts: 85,
+    uas: 88,
+    praktik: 89,
+    finalScore: 87.2,
+    predicate: 'B',
+    description: 'Baik — Menguasai hukum bacaan tajwid dasar dan aktif dalam tadarus pagi.',
+    attendanceHadir: 111,
+    attendanceIzin: 2,
+    attendanceSakit: 1,
+  },
+  {
+    id: 'grd-302',
+    studentNisn: '0128391003',
+    studentName: 'Ahmad Faiz Habibi',
+    className: 'VII-A',
+    subjectCode: 'PAI-FQ',
+    subjectName: 'Fikih Ibadah',
+    semester: 'Ganjil 2027/2028',
+    tugas: 86,
+    uts: 84,
+    uas: 86,
+    praktik: 88,
+    finalScore: 85.9,
+    predicate: 'B',
+    description: 'Baik — Memahami ketentuan bersuci dan tata cara shalat berjamaah.',
+    attendanceHadir: 111,
+    attendanceIzin: 2,
+    attendanceSakit: 1,
+  },
+  {
+    id: 'grd-303',
+    studentNisn: '0128391003',
+    studentName: 'Ahmad Faiz Habibi',
+    className: 'VII-A',
+    subjectCode: 'DIG-TIK',
+    subjectName: 'Informatika & Literasi Digital',
+    semester: 'Ganjil 2027/2028',
+    tugas: 85,
+    uts: 84,
+    uas: 86,
+    praktik: 87,
+    finalScore: 85.5,
+    predicate: 'B',
+    description: 'Baik — Mampu menyusun dokumen laporan digital di laboratorium komputer.',
+    attendanceHadir: 111,
+    attendanceIzin: 2,
+    attendanceSakit: 1,
+  },
+  {
+    id: 'grd-304',
+    studentNisn: '0128391003',
+    studentName: 'Ahmad Faiz Habibi',
+    className: 'VII-A',
+    subjectCode: 'UMM-MTK',
+    subjectName: 'Matematika',
+    semester: 'Ganjil 2027/2028',
+    tugas: 85,
+    uts: 84,
+    uas: 86,
+    praktik: 86,
+    finalScore: 85.3,
+    predicate: 'B',
+    description: 'Baik — Menguasai operasi bilangan bulat dan pecahan.',
+    attendanceHadir: 111,
+    attendanceIzin: 2,
+    attendanceSakit: 1,
+  },
+
+  // 4. Nabila Zahra Maulida (0128391004) - Rank 4 in VII-A (~82.8)
+  {
+    id: 'grd-401',
+    studentNisn: '0128391004',
+    studentName: 'Nabila Zahra Maulida',
+    className: 'VII-A',
+    subjectCode: 'PAI-QH',
+    subjectName: 'Al-Qur’an Hadis & Tahsin',
+    semester: 'Ganjil 2027/2028',
+    tugas: 84,
+    uts: 82,
+    uas: 85,
+    praktik: 86,
+    finalScore: 84.2,
+    predicate: 'B',
+    description: 'Baik — Hafalan surat pendek lancar, perlu peningkatan pada ketepatan mad.',
+    attendanceHadir: 110,
+    attendanceIzin: 2,
+    attendanceSakit: 2,
+  },
+  {
+    id: 'grd-402',
+    studentNisn: '0128391004',
+    studentName: 'Nabila Zahra Maulida',
+    className: 'VII-A',
+    subjectCode: 'PAI-FQ',
+    subjectName: 'Fikih Ibadah',
+    semester: 'Ganjil 2027/2028',
+    tugas: 83,
+    uts: 81,
+    uas: 83,
+    praktik: 85,
+    finalScore: 82.9,
+    predicate: 'B',
+    description: 'Baik — Memahami syarat dan rukun shalat wajib.',
+    attendanceHadir: 110,
+    attendanceIzin: 2,
+    attendanceSakit: 2,
+  },
+  {
+    id: 'grd-403',
+    studentNisn: '0128391004',
+    studentName: 'Nabila Zahra Maulida',
+    className: 'VII-A',
+    subjectCode: 'DIG-TIK',
+    subjectName: 'Informatika & Literasi Digital',
+    semester: 'Ganjil 2027/2028',
+    tugas: 82,
+    uts: 80,
+    uas: 83,
+    praktik: 84,
+    finalScore: 82.2,
+    predicate: 'B',
+    description: 'Baik — Menguasai dasar pengetikan dan pencarian informasi edukatif.',
+    attendanceHadir: 110,
+    attendanceIzin: 2,
+    attendanceSakit: 2,
+  },
+  {
+    id: 'grd-404',
+    studentNisn: '0128391004',
+    studentName: 'Nabila Zahra Maulida',
+    className: 'VII-A',
+    subjectCode: 'UMM-MTK',
+    subjectName: 'Matematika',
+    semester: 'Ganjil 2027/2028',
+    tugas: 82,
+    uts: 81,
+    uas: 82,
+    praktik: 82,
+    finalScore: 81.8,
+    predicate: 'B',
+    description: 'Baik — Memenuhi kriteria ketuntasan konsep perbandingan.',
+    attendanceHadir: 110,
+    attendanceIzin: 2,
+    attendanceSakit: 2,
+  },
+
+  // 5. Rizky Pratama Wijaya (0128391005) - Rank 5 in VII-A (~79.1)
+  {
+    id: 'grd-501',
+    studentNisn: '0128391005',
+    studentName: 'Rizky Pratama Wijaya',
+    className: 'VII-A',
+    subjectCode: 'PAI-QH',
+    subjectName: 'Al-Qur’an Hadis & Tahsin',
+    semester: 'Ganjil 2027/2028',
+    tugas: 80,
+    uts: 78,
+    uas: 80,
+    praktik: 82,
+    finalScore: 79.9,
+    predicate: 'B',
+    description: 'Baik — Aktif mengikuti bimbingan tahsin sore madrasah.',
+    attendanceHadir: 109,
+    attendanceIzin: 3,
+    attendanceSakit: 2,
+  },
+  {
+    id: 'grd-502',
+    studentNisn: '0128391005',
+    studentName: 'Rizky Pratama Wijaya',
+    className: 'VII-A',
+    subjectCode: 'PAI-FQ',
+    subjectName: 'Fikih Ibadah',
+    semester: 'Ganjil 2027/2028',
+    tugas: 79,
+    uts: 78,
+    uas: 79,
+    praktik: 81,
+    finalScore: 79.2,
+    predicate: 'B',
+    description: 'Baik — Menguasai praktik wudhu dan tayamum.',
+    attendanceHadir: 109,
+    attendanceIzin: 3,
+    attendanceSakit: 2,
+  },
+  {
+    id: 'grd-503',
+    studentNisn: '0128391005',
+    studentName: 'Rizky Pratama Wijaya',
+    className: 'VII-A',
+    subjectCode: 'DIG-TIK',
+    subjectName: 'Informatika & Literasi Digital',
+    semester: 'Ganjil 2027/2028',
+    tugas: 78,
+    uts: 77,
+    uas: 80,
+    praktik: 80,
+    finalScore: 78.8,
+    predicate: 'B',
+    description: 'Baik — Mengikuti praktikum komputer dengan tertib.',
+    attendanceHadir: 109,
+    attendanceIzin: 3,
+    attendanceSakit: 2,
+  },
+  {
+    id: 'grd-504',
+    studentNisn: '0128391005',
+    studentName: 'Rizky Pratama Wijaya',
+    className: 'VII-A',
+    subjectCode: 'UMM-MTK',
+    subjectName: 'Matematika',
+    semester: 'Ganjil 2027/2028',
+    tugas: 78,
+    uts: 77,
+    uas: 79,
+    praktik: 79,
+    finalScore: 78.3,
+    predicate: 'B',
+    description: 'Baik — Memenuhi KKM mata pelajaran Matematika.',
+    attendanceHadir: 109,
+    attendanceIzin: 3,
+    attendanceSakit: 2,
   },
 ];
 
@@ -328,7 +898,7 @@ const INITIAL_SPMB: SpmbApplicantRecord[] = [
     id: 'spmb-seed-001',
     regNumber: 'SPMB-2027-1001-001',
     applicantUid: 'seed-applicant',
-    fullName: 'Muhammadidan Al-Faruq',
+    fullName: 'Muhammad Zidan Al-Faruq',
     nisn: '0128391001',
     birthPlace: 'Kudus',
     birthDate: '2014-04-18',
@@ -341,7 +911,8 @@ const INITIAL_SPMB: SpmbApplicantRecord[] = [
     paymentMethod: 'qris',
     paymentStatus: 'lunas',
     selectionStatus: 'terverifikasi',
-    documentsSummary: 'KK: kk_faruq.pdf · Akta: akta_faruq.pdf · Foto: foto_faruq.jpg · SKL: skl_faruq.pdf',
+    documentsSummary:
+      'KK: kk_faruq.pdf · Akta: akta_faruq.pdf · Foto: foto_faruq.jpg · SKL: skl_faruq.pdf',
     convertedToStudent: false,
     createdAt: '2026-11-30',
   },
@@ -358,9 +929,30 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return INITIAL_CMS_STATE;
   });
 
+  const [userAccounts, setUserAccounts] = useState<ManagedUserAccount[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_ns_accounts_v2');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_USER_ACCOUNTS;
+  });
+
+  const [loggedInAccount, setLoggedInAccount] = useState<ManagedUserAccount | null>(() => {
+    return INITIAL_USER_ACCOUNTS[0];
+  });
+
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [activeRole, setActiveRole] = useState<UserRole>('super_admin');
+  const [activeRole, setActiveRoleState] = useState<UserRole>('super_admin');
+  const [activeApprovalStatus, setActiveApprovalStatus] =
+    useState<AccountApprovalStatus>('approved');
   const [verifiedChildNisn, setVerifiedChildNisn] = useState<string>('0128391001');
 
   const [spmbList, setSpmbList] = useState<SpmbApplicantRecord[]>(() => {
@@ -385,7 +977,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       role: 'super_admin',
       action: 'FIRESTORE_RULES_VERIFIED',
       targetId: 'firestore.rules',
-      summary: 'Aturan keamanan Eight Pillars Firestore, RBAC 6-role, dan proteksi token Fonnte aktif.',
+      summary:
+        'Aturan keamanan Eight Pillars Firestore, persetujuan akun baru (pending approval), RBAC 6-role, dan proteksi token Fonnte aktif.',
       timestamp: '2026-11-30 20:25 WIB',
       channel: 'Firestore',
     },
@@ -398,6 +991,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // ignore
     }
   }, [cms]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_ns_accounts_v2', JSON.stringify(userAccounts));
+    } catch {
+      // ignore
+    }
+  }, [userAccounts]);
 
   useEffect(() => {
     try {
@@ -414,13 +1015,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setAuthReady(true);
       if (user) {
         if (user.email === 'kg18rn@gmail.com') {
-          setActiveRole('super_admin');
+          setActiveRoleState('super_admin');
+          setActiveApprovalStatus('approved');
         } else {
           try {
             const userDoc = await getDoc(doc(db, 'users', user.uid));
             if (userDoc.exists()) {
               const data = userDoc.data();
-              if (data.role) setActiveRole(data.role as UserRole);
+              if (data.role) setActiveRoleState(data.role as UserRole);
               if (data.verifiedChildNisn) setVerifiedChildNisn(data.verifiedChildNisn);
             }
           } catch {
@@ -452,7 +1054,6 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       },
       (err) => {
-        // Only throw via handleFirestoreError if unexpected permission denial occurs on public path
         console.warn('CMS snapshot notice:', err.message);
       }
     );
@@ -462,10 +1063,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Sync authenticated user's SPMB applications from Firestore when signed in
   useEffect(() => {
     if (!authReady || !firebaseUser) return;
-    const isBootstrapped = firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified;
+    const isBootstrapped =
+      firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified;
     const q = isBootstrapped
       ? collection(db, 'spmb_registrations')
-      : query(collection(db, 'spmb_registrations'), where('applicantUid', '==', firebaseUser.uid));
+      : query(
+          collection(db, 'spmb_registrations'),
+          where('applicantUid', '==', firebaseUser.uid)
+        );
 
     const unsub = onSnapshot(
       q,
@@ -518,16 +1123,282 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     channel: AuditLogEntry['channel'] = 'Firestore'
   ) => {
     const newLog: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actorName: firebaseUser?.displayName || firebaseUser?.email || `Role: ${activeRole}`,
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      actorName:
+        loggedInAccount?.fullName ||
+        firebaseUser?.displayName ||
+        firebaseUser?.email ||
+        `Role: ${activeRole}`,
       role: activeRole,
       action,
       targetId,
       summary,
-      timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+      timestamp:
+        new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
+        ' WIB',
       channel,
     };
     setAuditLogs((prev) => [newLog, ...prev]);
+  };
+
+  const setActiveRole = (role: UserRole) => {
+    setActiveRoleState(role);
+    const matchingApproved = userAccounts.find(
+      (acc) => acc.role === role && acc.approvalStatus === 'approved'
+    );
+    if (matchingApproved) {
+      setLoggedInAccount(matchingApproved);
+      setActiveApprovalStatus('approved');
+      if (matchingApproved.linkedNisn) {
+        setVerifiedChildNisn(matchingApproved.linkedNisn);
+      }
+    } else {
+      setActiveApprovalStatus('approved');
+    }
+  };
+
+  const loginWithCredentials: SchoolContextValue['loginWithCredentials'] = (
+    identifier,
+    password
+  ) => {
+    const cleanId = identifier.trim().toLowerCase();
+    const account = userAccounts.find(
+      (acc) =>
+        acc.username.toLowerCase() === cleanId || acc.email.toLowerCase() === cleanId
+    );
+
+    if (!account || account.password !== password) {
+      return {
+        ok: false,
+        message: 'Username/Email atau Password tidak sesuai. Silakan periksa kembali.',
+      };
+    }
+
+    setLoggedInAccount(account);
+    setActiveRoleState(account.role);
+    setActiveApprovalStatus(account.approvalStatus);
+    if (account.linkedNisn) {
+      setVerifiedChildNisn(account.linkedNisn);
+    }
+
+    appendAuditLog(
+      'AUTH_PORTAL_LOGIN',
+      account.username,
+      `Login akun ${account.fullName} (${account.role.toUpperCase()}) — Status: ${account.approvalStatus.toUpperCase()}`,
+      'RBAC Auth'
+    );
+
+    if (account.approvalStatus === 'pending') {
+      return {
+        ok: true,
+        account,
+        message:
+          'Login berhasil. Akun Anda saat ini berstatus PENDING dan menunggu persetujuan Super Admin atau Admin Madrasah.',
+      };
+    }
+
+    if (account.approvalStatus === 'rejected') {
+      return {
+        ok: false,
+        account,
+        message:
+          'Permohonan akun Anda ditolak oleh Admin Madrasah. Hubungi Tata Usaha untuk informasi lebih lanjut.',
+      };
+    }
+
+    return {
+      ok: true,
+      account,
+      message: `Selamat datang, ${account.fullName} (${account.role.toUpperCase()}).`,
+    };
+  };
+
+  const registerNewAccount: SchoolContextValue['registerNewAccount'] = (input) => {
+    const cleanUser = input.username.trim().toLowerCase();
+    const cleanEmail = input.email.trim().toLowerCase();
+
+    const exists = userAccounts.some(
+      (acc) =>
+        acc.username.toLowerCase() === cleanUser ||
+        acc.email.toLowerCase() === cleanEmail
+    );
+    if (exists) {
+      return {
+        ok: false,
+        message: 'Username atau Email sudah terdaftar. Gunakan username/email lain.',
+      };
+    }
+
+    const linkedStu = students.find((s) => s.nisn === input.linkedNisn);
+
+    const newAcc: ManagedUserAccount = {
+      id: `acc-${Date.now()}`,
+      username: input.username.trim(),
+      email: input.email.trim(),
+      fullName: input.fullName.trim(),
+      role: input.role,
+      password: input.password,
+      approvalStatus: 'pending',
+      linkedNisn:
+        input.role === 'siswa' || input.role === 'wali_murid'
+          ? input.linkedNisn || students[0]?.nisn || '0128391001'
+          : undefined,
+      createdAt: new Date().toISOString().slice(0, 10),
+      notes:
+        input.role === 'wali_murid' && linkedStu
+          ? `Wali Murid dari ${linkedStu.fullName} (Kelas ${linkedStu.className})`
+          : input.role === 'siswa' && linkedStu
+          ? `Siswa Kelas ${linkedStu.className} (NISN: ${linkedStu.nisn})`
+          : `Pendaftaran akun baru (${input.role.toUpperCase()})`,
+    };
+
+    setUserAccounts((prev) => [newAcc, ...prev]);
+    setLoggedInAccount(newAcc);
+    setActiveRoleState(newAcc.role);
+    setActiveApprovalStatus('pending');
+    if (newAcc.linkedNisn) {
+      setVerifiedChildNisn(newAcc.linkedNisn);
+    }
+
+    appendAuditLog(
+      'AUTH_REGISTER_PENDING',
+      newAcc.username,
+      `Pendaftaran akun baru ${newAcc.fullName} (${newAcc.role}) berstatus PENDING menunggu persetujuan Super Admin / Admin.`,
+      'RBAC Auth'
+    );
+
+    return {
+      ok: true,
+      account: newAcc,
+      message:
+        'Pendaftaran akun baru berhasil! Akun Anda berstatus PENDING hingga disetujui oleh Super Admin atau Admin Madrasah.',
+    };
+  };
+
+  const approveOrRejectAccount: SchoolContextValue['approveOrRejectAccount'] = (
+    accountId,
+    newStatus
+  ) => {
+    const target = userAccounts.find((a) => a.id === accountId);
+    if (!target) {
+      return { ok: false, message: 'Akun tidak ditemukan.' };
+    }
+
+    if (!canManageAccountAndPassword(activeRole, target.role, activeApprovalStatus)) {
+      return {
+        ok: false,
+        message: 'Hanya Super Admin atau Admin Madrasah yang dapat menyetujui akun.',
+      };
+    }
+
+    const approverLabel =
+      activeRole === 'super_admin' ? 'Super Admin' : 'Admin Madrasah';
+
+    setUserAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === accountId
+          ? {
+              ...acc,
+              approvalStatus: newStatus,
+              approvedBy: newStatus === 'approved' ? approverLabel : undefined,
+            }
+          : acc
+      )
+    );
+
+    if (loggedInAccount?.id === accountId) {
+      setLoggedInAccount((prev) =>
+        prev ? { ...prev, approvalStatus: newStatus, approvedBy: approverLabel } : null
+      );
+      setActiveApprovalStatus(newStatus);
+    }
+
+    appendAuditLog(
+      newStatus === 'approved' ? 'ACCOUNT_APPROVED' : 'ACCOUNT_REJECTED',
+      target.username,
+      `${approverLabel} mengubah status akun ${target.fullName} (${target.role}) menjadi ${newStatus.toUpperCase()}.`,
+      'RBAC Auth'
+    );
+
+    return {
+      ok: true,
+      message: `Status akun ${target.fullName} (${target.username}) berhasil diperbarui menjadi ${newStatus.toUpperCase()}.`,
+    };
+  };
+
+  const updateUserAccountCredentials: SchoolContextValue['updateUserAccountCredentials'] =
+    (params) => {
+      const target = userAccounts.find((a) => a.id === params.accountId);
+      if (!target) {
+        return { ok: false, message: 'Akun tidak ditemukan.' };
+      }
+
+      if (!canManageAccountAndPassword(activeRole, target.role, activeApprovalStatus)) {
+        return {
+          ok: false,
+          message:
+            'Akses ditolak: Hanya Super Admin dan Admin Madrasah yang dapat mengelola password & hak akses akun.',
+        };
+      }
+
+      const cleanPassword = params.newPassword.trim();
+      if (cleanPassword.length < 6) {
+        return {
+          ok: false,
+          message: 'Password baru wajib minimal 6 karakter.',
+        };
+      }
+
+      setUserAccounts((prev) =>
+        prev.map((acc) =>
+          acc.id === params.accountId
+            ? {
+                ...acc,
+                password: cleanPassword,
+                role: params.newRole || acc.role,
+                linkedNisn:
+                  params.newLinkedNisn !== undefined
+                    ? params.newLinkedNisn
+                    : acc.linkedNisn,
+                fullName: params.newFullName?.trim() || acc.fullName,
+              }
+            : acc
+        )
+      );
+
+      if (loggedInAccount?.id === params.accountId) {
+        setLoggedInAccount((prev) =>
+          prev
+            ? {
+                ...prev,
+                password: cleanPassword,
+                role: params.newRole || prev.role,
+                linkedNisn:
+                  params.newLinkedNisn !== undefined
+                    ? params.newLinkedNisn
+                    : prev.linkedNisn,
+                fullName: params.newFullName?.trim() || prev.fullName,
+              }
+            : null
+        );
+      }
+
+      appendAuditLog(
+        'ACCOUNT_PASSWORD_UPDATED',
+        target.username,
+        `${activeRole.toUpperCase()} memperbarui password / hak akses untuk akun ${target.fullName} (${target.role}).`,
+        'RBAC Auth'
+      );
+
+      return {
+        ok: true,
+        message: `Data akun & password untuk ${target.fullName} (${target.username}) berhasil diperbarui.`,
+      };
+    };
+
+  const logoutPortalAccount = () => {
+    setLoggedInAccount(null);
+    appendAuditLog('AUTH_PORTAL_LOGOUT', 'session', 'Pengguna keluar dari sesi Portal Madrasah.', 'RBAC Auth');
   };
 
   const signInWithGoogle = async () => {
@@ -551,11 +1422,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const signOutUser = async () => {
     await signOut(auth);
-    appendAuditLog('AUTH_LOGOUT', 'session', 'Pengguna keluar dari sesi Firebase Auth.', 'RBAC Auth');
+    appendAuditLog(
+      'AUTH_LOGOUT',
+      'session',
+      'Pengguna keluar dari sesi Firebase Auth.',
+      'RBAC Auth'
+    );
   };
 
-  const persistCmsToFirestore = async (nextCms: MadrasahCmsState, sectionLabel: string) => {
-    if (firebaseUser && firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified) {
+  const persistCmsToFirestore = async (
+    nextCms: MadrasahCmsState,
+    sectionLabel: string
+  ) => {
+    if (
+      firebaseUser &&
+      firebaseUser.email === 'kg18rn@gmail.com' &&
+      firebaseUser.emailVerified
+    ) {
       const payloadStr = JSON.stringify(nextCms);
       if (payloadStr.length <= 15000) {
         const path = 'cms_settings/main_config';
@@ -573,7 +1456,11 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
     }
-    appendAuditLog('CMS_UPDATE', sectionLabel, `Memperbarui konten CMS bagian: ${sectionLabel}`);
+    appendAuditLog(
+      'CMS_UPDATE',
+      sectionLabel,
+      `Memperbarui konten CMS bagian: ${sectionLabel}`
+    );
   };
 
   const updateCmsState = async (
@@ -712,7 +1599,9 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
-  const sendFonnteNotification: SchoolContextValue['sendFonnteNotification'] = async (params) => {
+  const sendFonnteNotification: SchoolContextValue['sendFonnteNotification'] = async (
+    params
+  ) => {
     const formattedMessage = formatFonnteNotificationMessage({
       type: params.type,
       recipientName: params.recipientName,
@@ -733,7 +1622,9 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   };
 
-  const submitSpmbRegistration = async (input: SpmbFormInput): Promise<SpmbApplicantRecord> => {
+  const submitSpmbRegistration = async (
+    input: SpmbFormInput
+  ): Promise<SpmbApplicantRecord> => {
     const regNumber = generateSpmbRegNumber(input.nisn, spmbList.length + 1);
     const docId = regNumber;
     const documentsSummary = `KK: ${input.docKK} · Akta: ${input.docAkta} · Foto: ${input.docFoto} · Ijazah/SKL: ${input.docIjazah || 'Menyusul'}`;
@@ -783,7 +1674,11 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `spmb_registrations/${docId}`);
+        handleFirestoreError(
+          error,
+          OperationType.CREATE,
+          `spmb_registrations/${docId}`
+        );
       }
     }
 
@@ -811,7 +1706,12 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       )
     );
 
-    if (firebaseUser && firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified && target) {
+    if (
+      firebaseUser &&
+      firebaseUser.email === 'kg18rn@gmail.com' &&
+      firebaseUser.emailVerified &&
+      target
+    ) {
       try {
         const docRef = doc(db, 'spmb_registrations', id);
         const snap = await getDoc(docRef);
@@ -879,28 +1779,46 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addStudent = async (student: Omit<StudentRecord, 'id'>) => {
     const newItem: StudentRecord = { ...student, id: `stu-${Date.now()}` };
     setStudents((prev) => [newItem, ...prev]);
-    appendAuditLog('ACADEMIC_ADD_STUDENT', student.nisn, `Menambahkan data siswa aktif: ${student.fullName}`);
+    appendAuditLog(
+      'ACADEMIC_ADD_STUDENT',
+      student.nisn,
+      `Menambahkan data siswa aktif: ${student.fullName}`
+    );
   };
 
   const addTeacher = async (teacher: Omit<TeacherRecord, 'id'>) => {
     const newItem: TeacherRecord = { ...teacher, id: `tch-${Date.now()}` };
     setTeachers((prev) => [newItem, ...prev]);
-    appendAuditLog('ACADEMIC_ADD_TEACHER', teacher.nip, `Menambahkan data guru: ${teacher.fullName}`);
+    appendAuditLog(
+      'ACADEMIC_ADD_TEACHER',
+      teacher.nip,
+      `Menambahkan data guru: ${teacher.fullName}`
+    );
   };
 
   const addClassRoom = async (cls: Omit<ClassRoomRecord, 'id'>) => {
     const newItem: ClassRoomRecord = { ...cls, id: `cls-${Date.now()}` };
     setClasses((prev) => [newItem, ...prev]);
-    appendAuditLog('ACADEMIC_ADD_CLASS', cls.name, `Menambahkan rombongan belajar kelas: ${cls.name}`);
+    appendAuditLog(
+      'ACADEMIC_ADD_CLASS',
+      cls.name,
+      `Menambahkan rombongan belajar kelas: ${cls.name}`
+    );
   };
 
   const addSubject = async (subj: Omit<SubjectRecord, 'id'>) => {
     const newItem: SubjectRecord = { ...subj, id: `sub-${Date.now()}` };
     setSubjects((prev) => [newItem, ...prev]);
-    appendAuditLog('ACADEMIC_ADD_SUBJECT', subj.code, `Menambahkan mata pelajaran: ${subj.name}`);
+    appendAuditLog(
+      'ACADEMIC_ADD_SUBJECT',
+      subj.code,
+      `Menambahkan mata pelajaran: ${subj.name}`
+    );
   };
 
-  const saveStudentGrade: SchoolContextValue['saveStudentGrade'] = async (gradeInput) => {
+  const saveStudentGrade: SchoolContextValue['saveStudentGrade'] = async (
+    gradeInput
+  ) => {
     const calc = calculateFinalGrade({
       tugas: gradeInput.tugas,
       uts: gradeInput.uts,
@@ -916,7 +1834,17 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       description: calc.description,
     };
 
-    setGrades((prev) => [newGrade, ...prev]);
+    setGrades((prev) => {
+      // Update existing subject grade for same student or prepend new one
+      const filtered = prev.filter(
+        (g) =>
+          !(
+            g.studentNisn === gradeInput.studentNisn &&
+            g.subjectCode === gradeInput.subjectCode
+          )
+      );
+      return [newGrade, ...filtered];
+    });
     appendAuditLog(
       'ACADEMIC_SAVE_GRADE',
       `${gradeInput.studentNisn}-${gradeInput.subjectCode}`,
@@ -931,6 +1859,9 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         firebaseUser,
         authReady,
         activeRole,
+        activeApprovalStatus,
+        loggedInAccount,
+        userAccounts,
         verifiedChildNisn,
         spmbList,
         students,
@@ -941,6 +1872,11 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         auditLogs,
         setActiveRole,
         setVerifiedChildNisn,
+        loginWithCredentials,
+        registerNewAccount,
+        approveOrRejectAccount,
+        updateUserAccountCredentials,
+        logoutPortalAccount,
         signInWithGoogle,
         signOutUser,
         updateCmsState,

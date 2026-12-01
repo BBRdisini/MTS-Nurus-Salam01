@@ -6,7 +6,10 @@ export type UserRole =
   | 'siswa'
   | 'wali_murid';
 
+export type AccountApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export type PortalModule =
+  | 'user_management'
   | 'cms'
   | 'media'
   | 'spmb_admin'
@@ -31,6 +34,15 @@ export interface SpmbFormInput {
   docAkta: string;
   docFoto: string;
   docIjazah: string;
+}
+
+export interface NewAccountRegistrationInput {
+  fullName: string;
+  username: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  linkedNisn?: string;
 }
 
 export interface ValidationResult {
@@ -113,6 +125,53 @@ export function validateSpmbForm(input: SpmbFormInput): ValidationResult {
 }
 
 /**
+ * Validates new account registration inputs before creating a pending account.
+ */
+export function validateAccountRegistration(input: NewAccountRegistrationInput): ValidationResult {
+  const errors: Record<string, string> = {};
+
+  const fullName = input.fullName.trim();
+  if (fullName.length < 3 || fullName.length > 120) {
+    errors.fullName = 'Nama lengkap wajib diisi (3–120 karakter).';
+  }
+
+  const username = input.username.trim();
+  if (!/^[a-zA-Z0-9._\-]{3,40}$/.test(username)) {
+    errors.username = 'Username wajib 3–40 karakter (huruf, angka, titik, atau strip).';
+  }
+
+  const email = input.email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'Alamat email tidak valid.';
+  }
+
+  if (!input.password || input.password.length < 6 || input.password.length > 64) {
+    errors.password = 'Password wajib minimal 6 karakter.';
+  }
+
+  const allowedRoles: UserRole[] = [
+    'super_admin',
+    'admin_madrasah',
+    'panitia_spmb',
+    'guru',
+    'siswa',
+    'wali_murid',
+  ];
+  if (!allowedRoles.includes(input.role)) {
+    errors.role = 'Role akun tidak valid.';
+  }
+
+  if ((input.role === 'siswa' || input.role === 'wali_murid') && (!input.linkedNisn || !input.linkedNisn.trim())) {
+    errors.linkedNisn = 'NISN siswa/anak didik wajib dipilih untuk akun Siswa atau Wali Murid.';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+/**
  * Generates a unique SPMB registration number matching ^[A-Z0-9\-]+$
  */
 export function generateSpmbRegNumber(nisn: string, sequence: number): string {
@@ -168,11 +227,21 @@ export function calculateFinalGrade(scores: {
 }
 
 /**
- * Enforces Role-Based Access Control (RBAC) across the 6 madrasah roles.
+ * Enforces Role-Based Access Control (RBAC) across the 6 madrasah roles,
+ * taking into account account approval status ('pending' accounts cannot access workspace modules).
  */
-export function canRoleAccessModule(role: UserRole, module: PortalModule): boolean {
+export function canRoleAccessModule(
+  role: UserRole,
+  module: PortalModule,
+  approvalStatus: AccountApprovalStatus = 'approved'
+): boolean {
+  if (approvalStatus !== 'approved') {
+    return false;
+  }
+
   const matrix: Record<UserRole, PortalModule[]> = {
     super_admin: [
+      'user_management',
       'cms',
       'media',
       'spmb_admin',
@@ -182,6 +251,7 @@ export function canRoleAccessModule(role: UserRole, module: PortalModule): boole
       'fonnte_security',
     ],
     admin_madrasah: [
+      'user_management',
       'cms',
       'media',
       'spmb_admin',
@@ -196,6 +266,118 @@ export function canRoleAccessModule(role: UserRole, module: PortalModule): boole
   };
 
   return matrix[role]?.includes(module) ?? false;
+}
+
+/**
+ * Checks whether an actor role has permission to approve, manage, view, and edit
+ * the password & credentials of a target user role.
+ * - super_admin and admin_madrasah can manage all accounts including viewing/editing passwords
+ *   for guru, siswa, wali_murid, panitia_spmb, and admin_madrasah.
+ */
+export function canManageAccountAndPassword(
+  actorRole: UserRole,
+  targetRole: UserRole,
+  actorApprovalStatus: AccountApprovalStatus = 'approved'
+): boolean {
+  if (actorApprovalStatus !== 'approved') {
+    return false;
+  }
+  if (actorRole === 'super_admin' || actorRole === 'admin_madrasah') {
+    return Boolean(targetRole);
+  }
+  return false;
+}
+
+export interface StudentSummaryForRanking {
+  nisn: string;
+  fullName: string;
+  className: string;
+  parentName?: string;
+}
+
+export interface GradeSummaryForRanking {
+  studentNisn: string;
+  subjectCode: string;
+  subjectName: string;
+  tugas: number;
+  uts: number;
+  uas: number;
+  praktik: number;
+  finalScore: number;
+  predicate: 'A' | 'B' | 'C' | 'D';
+  description: string;
+  attendanceHadir?: number;
+  attendanceIzin?: number;
+  attendanceSakit?: number;
+}
+
+export interface ClassRankingEntry {
+  rank: number;
+  nisn: string;
+  fullName: string;
+  className: string;
+  parentName: string;
+  subjectCount: number;
+  totalScore: number;
+  averageScore: number;
+  predicate: 'A' | 'B' | 'C' | 'D';
+  grades: GradeSummaryForRanking[];
+}
+
+/**
+ * Calculates full class learning result rankings sorted by highest averageScore & totalScore.
+ * Allows Wali Murid and Siswa to see the entire class leaderboard and inspect their own child in detail.
+ */
+export function calculateClassRankings(
+  students: StudentSummaryForRanking[],
+  grades: GradeSummaryForRanking[],
+  className: string
+): ClassRankingEntry[] {
+  const classStudents = students.filter(
+    (s) => !className || s.className.toUpperCase() === className.toUpperCase()
+  );
+
+  const computed = classStudents.map((stu) => {
+    const stuGrades = grades.filter((g) => g.studentNisn === stu.nisn);
+    const subjectCount = stuGrades.length;
+    const rawTotal = stuGrades.reduce((sum, g) => sum + Number(g.finalScore || 0), 0);
+    const totalScore = Math.round(rawTotal * 10) / 10;
+    const averageScore =
+      subjectCount > 0 ? Math.round((rawTotal / subjectCount) * 10) / 10 : 0;
+
+    let predicate: 'A' | 'B' | 'C' | 'D' = 'D';
+    if (averageScore >= 88) predicate = 'A';
+    else if (averageScore >= 78) predicate = 'B';
+    else if (averageScore >= 68) predicate = 'C';
+
+    return {
+      rank: 0,
+      nisn: stu.nisn,
+      fullName: stu.fullName,
+      className: stu.className,
+      parentName: stu.parentName || '-',
+      subjectCount,
+      totalScore,
+      averageScore,
+      predicate,
+      grades: stuGrades,
+    };
+  });
+
+  computed.sort((a, b) => {
+    if (b.averageScore !== a.averageScore) {
+      return b.averageScore - a.averageScore;
+    }
+    if (b.totalScore !== a.totalScore) {
+      return b.totalScore - a.totalScore;
+    }
+    return a.fullName.localeCompare(b.fullName, 'id');
+  });
+
+  return computed.map((entry, idx) => ({
+    ...entry,
+    rank: idx + 1,
+  }));
 }
 
 /**
