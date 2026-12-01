@@ -101,12 +101,16 @@ export const PortalPage: React.FC = () => {
     approveOrRejectAccount,
     updateUserAccountCredentials,
     logoutPortalAccount,
+    deleteUserAccount,
+    createApprovedAccountByAdmin,
     signInWithGoogle,
     updateCmsState,
     addMediaPhoto,
+    deleteMediaPhoto,
     addNewsItem,
     deleteNewsItem,
     addCalendarAgenda,
+    deleteCalendarAgenda,
     addAchievementItem,
     addPartnerItem,
     addTestimonialItem,
@@ -127,6 +131,8 @@ export const PortalPage: React.FC = () => {
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const [showRegPw, setShowRegPw] = useState(false);
 
   const [regFullName, setRegFullName] = useState('');
   const [regUsername, setRegUsername] = useState('');
@@ -134,6 +140,7 @@ export const PortalPage: React.FC = () => {
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState<UserRole>('wali_murid');
   const [regLinkedNisn, setRegLinkedNisn] = useState(students[0]?.nisn || '0128391001');
+  const [showAdminAddAccountForm, setShowAdminAddAccountForm] = useState(false);
 
   // Password visibility & edit states for Super Admin & Admin Madrasah
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
@@ -388,7 +395,10 @@ export const PortalPage: React.FC = () => {
 
   const handleAddNews = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newNewsTitle.trim()) return;
+    if (!newNewsTitle.trim()) {
+      showError('Mohon isi Judul Berita Baru terlebih dahulu.');
+      return;
+    }
     await addNewsItem({
       title: newNewsTitle.trim(),
       category: newNewsCategory,
@@ -405,7 +415,10 @@ export const PortalPage: React.FC = () => {
 
   const handleAddAgenda = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAgendaTitle.trim()) return;
+    if (!newAgendaTitle.trim()) {
+      showError('Mohon isi Nama Kegiatan / Agenda Kalender terlebih dahulu.');
+      return;
+    }
     await addCalendarAgenda({
       title: newAgendaTitle.trim(),
       date: newAgendaDate,
@@ -430,16 +443,52 @@ export const PortalPage: React.FC = () => {
 
   const handleAddPhotoSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mediaTitle.trim() || !mediaUrlInput.trim()) return;
+    if (!mediaTitle.trim()) {
+      showError('Mohon isi Judul Foto / Dokumentasi terlebih dahulu.');
+      return;
+    }
     await addMediaPhoto({
       title: mediaTitle.trim(),
       category: mediaCategory,
       caption: mediaCaption.trim() || mediaTitle.trim(),
-      url: mediaUrlInput.trim(),
+      url: mediaUrlInput.trim() || cms.gallery[0]?.url || '',
     });
     setMediaTitle('');
     setMediaCaption('');
     showToast('Foto berhasil ditambahkan ke Media Library & Galeri Kegiatan.');
+  };
+
+  const handleDownloadStudentReportTxt = () => {
+    if (!verifiedStudent) return;
+    const lines = [
+      '====================================================================',
+      'LAPORAN CAPAIAN HASIL BELAJAR (E-RAPOR DIGITAL)',
+      'MTs NU NURUSSALAM KUDUS — Kec. Gebog, Kab. Kudus, Jawa Tengah',
+      '====================================================================',
+      `Nama Siswa      : ${verifiedStudent.fullName}`,
+      `NISN            : ${verifiedStudent.nisn}`,
+      `Kelas           : Kelas ${verifiedStudent.className}`,
+      `Orang Tua / Wali: ${verifiedStudent.parentName}`,
+      `Peringkat Kelas : Ranking #${verifiedStudentRanking?.rank || '-'} dari ${classRankings.length} Siswa`,
+      `Rata-Rata Nilai : ${verifiedStudentRanking?.averageScore || 0} (Predikat ${verifiedStudentRanking?.predicate || '-'})`,
+      '--------------------------------------------------------------------',
+      'RINCIAN NILAI MATA PELAJARAN:',
+      ...verifiedStudentGrades.map(
+        (g) =>
+          `- [${g.subjectCode}] ${g.subjectName}: Tugas=${g.tugas}, UTS=${g.uts}, UAS=${g.uas}, Praktik=${g.praktik} => Nilai Akhir: ${g.finalScore} (${g.predicate}) | ${g.description}`
+      ),
+      '====================================================================',
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Rapor-${verifiedStudent.nisn}-${verifiedStudent.fullName.replace(/\s+/g, '-')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Transkrip E-Rapor ${verifiedStudent.fullName} berhasil diunduh.`);
   };
 
   const handleGradeSubmit = async (e: React.FormEvent) => {
@@ -575,7 +624,11 @@ export const PortalPage: React.FC = () => {
                 {!firebaseUser && (
                   <button
                     type="button"
-                    onClick={signInWithGoogle}
+                    onClick={async () => {
+                      const res = await signInWithGoogle();
+                      if (res.ok) showToast(res.message);
+                      else showError(res.message);
+                    }}
                     className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-xl cursor-pointer"
                   >
                     <LogIn className="w-3.5 h-3.5 text-[#087A48]" />
@@ -614,15 +667,34 @@ export const PortalPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label
-                        htmlFor="portal-login-pw"
-                        className="block text-xs font-bold text-[#102B3F] mb-1.5"
-                      >
-                        Password *
-                      </label>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="portal-login-pw"
+                          className="block text-xs font-bold text-[#102B3F]"
+                        >
+                          Password *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPw((v) => !v)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#087A48] hover:underline cursor-pointer"
+                        >
+                          {showLoginPw ? (
+                            <>
+                              <EyeOff className="w-3 h-3" />
+                              <span>Sembunyikan</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3 h-3" />
+                              <span>Lihat Password</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                       <input
                         id="portal-login-pw"
-                        type="password"
+                        type={showLoginPw ? 'text' : 'password'}
                         required
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
@@ -793,15 +865,24 @@ export const PortalPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label
-                        htmlFor="reg-password"
-                        className="block text-xs font-bold text-[#102B3F] mb-1"
-                      >
-                        Password Baru (Min. 6 Karakter) *
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label
+                          htmlFor="reg-password"
+                          className="block text-xs font-bold text-[#102B3F]"
+                        >
+                          Password Baru (Min. 6 Karakter) *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowRegPw((v) => !v)}
+                          className="text-[11px] font-bold text-[#087A48] hover:underline cursor-pointer"
+                        >
+                          {showRegPw ? 'Sembunyikan' : 'Lihat'}
+                        </button>
+                      </div>
                       <input
                         id="reg-password"
-                        type="password"
+                        type={showRegPw ? 'text' : 'password'}
                         required
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
@@ -855,7 +936,22 @@ export const PortalPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegFullName('Bpk. H. Lukman Hakim (Wali Nabila)');
+                        setRegUsername('wali.nabila');
+                        setRegEmail('lukman@wali.mtsnurussalam.sch.id');
+                        setRegPassword('WaliNabila27');
+                        setRegRole('wali_murid');
+                        setRegLinkedNisn('0128391004');
+                        showToast('Contoh data pendaftaran akun baru berhasil diisi.');
+                      }}
+                      className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                    >
+                      Isi Contoh Data Akun Baru
+                    </button>
                     <button
                       type="submit"
                       className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
@@ -1213,7 +1309,19 @@ export const PortalPage: React.FC = () => {
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminAddAccountForm((v) => !v)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            <span>
+                              {showAdminAddAccountForm
+                                ? 'Tutup Form Akun Baru'
+                                : '+ Tambah Akun Resmi Baru'}
+                            </span>
+                          </button>
                           <label
                             htmlFor="filter-account-role"
                             className="text-xs font-bold text-slate-600"
@@ -1236,6 +1344,143 @@ export const PortalPage: React.FC = () => {
                           </select>
                         </div>
                       </div>
+
+                      {showAdminAddAccountForm && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const validation = validateAccountRegistration({
+                              fullName: regFullName,
+                              username: regUsername,
+                              email: regEmail,
+                              password: regPassword,
+                              role: regRole,
+                              linkedNisn:
+                                regRole === 'siswa' || regRole === 'wali_murid'
+                                  ? regLinkedNisn
+                                  : undefined,
+                            });
+                            if (!validation.valid) {
+                              showError(
+                                Object.values(validation.errors)[0] ||
+                                  'Lengkapi seluruh kolom akun baru.'
+                              );
+                              return;
+                            }
+                            const res = createApprovedAccountByAdmin({
+                              fullName: regFullName,
+                              username: regUsername,
+                              email: regEmail,
+                              password: regPassword,
+                              role: regRole,
+                              linkedNisn:
+                                regRole === 'siswa' || regRole === 'wali_murid'
+                                  ? regLinkedNisn
+                                  : undefined,
+                            });
+                            if (res.ok) {
+                              showToast(res.message);
+                              setRegFullName('');
+                              setRegUsername('');
+                              setRegEmail('');
+                              setRegPassword('');
+                              setShowAdminAddAccountForm(false);
+                            } else {
+                              showError(res.message);
+                            }
+                          }}
+                          className="p-5 rounded-xl bg-[#F5F7F5] border border-[#087A48]/40 space-y-4"
+                        >
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-xs font-extrabold text-[#087A48] uppercase">
+                              Buat Akun Resmi Baru (Langsung Disetujui / Approved)
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRegFullName('Bpk. Hendra Wijaya (Wali Rizky)');
+                                setRegUsername('wali.rizky');
+                                setRegEmail('hendra@wali.mtsnurussalam.sch.id');
+                                setRegPassword('WaliRizky2027');
+                                setRegRole('wali_murid');
+                                setRegLinkedNisn('0128391005');
+                              }}
+                              className="text-xs font-bold text-[#087A48] hover:underline cursor-pointer"
+                            >
+                              Isi Contoh Akun
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <input
+                              type="text"
+                              value={regFullName}
+                              onChange={(e) => setRegFullName(e.target.value)}
+                              placeholder="Nama Lengkap Pengguna *"
+                              className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                            />
+                            <input
+                              type="text"
+                              value={regUsername}
+                              onChange={(e) => setRegUsername(e.target.value)}
+                              placeholder="Username Login *"
+                              className="px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
+                            />
+                            <input
+                              type="email"
+                              value={regEmail}
+                              onChange={(e) => setRegEmail(e.target.value)}
+                              placeholder="Email *"
+                              className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                            />
+                            <input
+                              type="text"
+                              value={regPassword}
+                              onChange={(e) => setRegPassword(e.target.value)}
+                              placeholder="Password (min. 6 karakter) *"
+                              className="px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
+                            />
+                            <select
+                              value={regRole}
+                              onChange={(e) => setRegRole(e.target.value as UserRole)}
+                              className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                            >
+                              <option value="wali_murid">Wali Murid</option>
+                              <option value="siswa">Siswa</option>
+                              <option value="guru">Guru</option>
+                              <option value="panitia_spmb">Panitia SPMB</option>
+                              <option value="admin_madrasah">Admin Madrasah</option>
+                            </select>
+                            {(regRole === 'wali_murid' || regRole === 'siswa') && (
+                              <select
+                                value={regLinkedNisn}
+                                onChange={(e) => setRegLinkedNisn(e.target.value)}
+                                className="px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
+                              >
+                                {students.map((s) => (
+                                  <option key={s.id} value={s.nisn}>
+                                    {s.fullName} ({s.nisn})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setShowAdminAddAccountForm(false)}
+                              className="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 py-1.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                            >
+                              Simpan &amp; Aktifkan Akun
+                            </button>
+                          </div>
+                        </form>
+                      )}
 
                       {/* Edit Password & Role Modal / Inline Box */}
                       {editingAccount && (
@@ -1455,6 +1700,20 @@ export const PortalPage: React.FC = () => {
                                             className="px-2.5 py-1.5 rounded-lg bg-[#087A48] hover:bg-[#064D32] text-white font-bold cursor-pointer"
                                           >
                                             Setujui
+                                          </button>
+                                        )}
+                                        {acc.role !== 'super_admin' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const res = deleteUserAccount(acc.id);
+                                              if (res.ok) showToast(res.message);
+                                              else showError(res.message);
+                                            }}
+                                            aria-label={`Hapus akun ${acc.username}`}
+                                            className="px-2 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold cursor-pointer"
+                                          >
+                                            Hapus
                                           </button>
                                         )}
                                       </>
@@ -1734,14 +1993,27 @@ export const PortalPage: React.FC = () => {
                           {cms.calendarAgendas.map((ag) => (
                             <div
                               key={ag.id}
-                              className="text-xs p-2 rounded-lg bg-[#F5F7F5] flex items-center justify-between"
+                              className="text-xs p-2 rounded-lg bg-[#F5F7F5] flex items-center justify-between gap-2"
                             >
-                              <span className="font-semibold text-[#102B3F] truncate">
-                                {ag.title}
-                              </span>
-                              <span className="font-mono-tabular text-slate-500 shrink-0">
-                                {ag.date}
-                              </span>
+                              <div className="truncate">
+                                <span className="font-semibold text-[#102B3F]">
+                                  {ag.title}
+                                </span>{' '}
+                                <span className="font-mono-tabular text-slate-500">
+                                  ({ag.date})
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await deleteCalendarAgenda(ag.id);
+                                  showToast(`Agenda "${ag.title}" dihapus dari kalender.`);
+                                }}
+                                aria-label={`Hapus agenda ${ag.title}`}
+                                className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           ))}
                         </div>
@@ -1754,7 +2026,10 @@ export const PortalPage: React.FC = () => {
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
-                          if (!newPartnerName.trim()) return;
+                          if (!newPartnerName.trim()) {
+                            showError('Mohon isi Nama Instansi / Mitra terlebih dahulu.');
+                            return;
+                          }
                           await addPartnerItem({
                             name: newPartnerName.trim(),
                             category: newPartnerCategory,
@@ -1800,7 +2075,10 @@ export const PortalPage: React.FC = () => {
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
-                          if (!newAchTitle.trim()) return;
+                          if (!newAchTitle.trim()) {
+                            showError('Mohon isi Nama Prestasi Siswa terlebih dahulu.');
+                            return;
+                          }
                           await addAchievementItem({
                             title: newAchTitle.trim(),
                             eventName: 'Kejuaraan Resmi Madrasah',
@@ -1844,7 +2122,12 @@ export const PortalPage: React.FC = () => {
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
-                          if (!newTestiName.trim() || !newTestiQuote.trim()) return;
+                          if (!newTestiName.trim() || !newTestiQuote.trim()) {
+                            showError(
+                              'Mohon isi Nama Pemberi Testimoni dan Isi Kutipan terlebih dahulu.'
+                            );
+                            return;
+                          }
                           await addTestimonialItem({
                             authorName: newTestiName.trim(),
                             roleLabel: newTestiRole,
@@ -1990,7 +2273,7 @@ export const PortalPage: React.FC = () => {
                               className="w-full h-full object-cover"
                             />
                           </div>
-                          <div className="p-4 space-y-1">
+                           <div className="p-4 space-y-2">
                             <span className="text-[11px] font-semibold text-[#087A48]">
                               {photo.category} · {photo.dateAdded}
                             </span>
@@ -1998,6 +2281,43 @@ export const PortalPage: React.FC = () => {
                               {photo.title}
                             </h3>
                             <p className="text-xs text-slate-600">{photo.caption}</p>
+                            <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await updateCmsState(
+                                    (prev) => ({
+                                      ...prev,
+                                      hero: {
+                                        ...prev.hero,
+                                        backgroundImageUrl: photo.url,
+                                      },
+                                    }),
+                                    `Set Foto Hero (${photo.title})`
+                                  );
+                                  showToast(
+                                    `Foto "${photo.title}" ditetapkan sebagai Background Hero Beranda.`
+                                  );
+                                }}
+                                className="px-2.5 py-1 text-[11px] font-bold text-[#087A48] bg-white border border-[#087A48]/30 hover:bg-[#087A48] hover:text-white rounded-md cursor-pointer transition-colors"
+                              >
+                                Jadikan Foto Hero
+                              </button>
+                              {cms.gallery.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await deleteMediaPhoto(photo.id);
+                                    showToast(
+                                      `Foto "${photo.title}" dihapus dari Media Library.`
+                                    );
+                                  }}
+                                  className="px-2.5 py-1 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-md cursor-pointer"
+                                >
+                                  Hapus Foto
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -2132,7 +2452,10 @@ export const PortalPage: React.FC = () => {
                         <form
                           onSubmit={async (e) => {
                             e.preventDefault();
-                            if (!newStudentName.trim() || !newStudentNisn.trim()) return;
+                            if (!newStudentName.trim() || !newStudentNisn.trim()) {
+                              showError('Mohon isi Nama Siswa dan NISN terlebih dahulu.');
+                              return;
+                            }
                             await addStudent({
                               fullName: newStudentName.trim(),
                               nisn: newStudentNisn.trim(),
@@ -2204,8 +2527,12 @@ export const PortalPage: React.FC = () => {
                         <form
                           onSubmit={async (e) => {
                             e.preventDefault();
-                            if (!newTeacherName.trim() || !newTeacherSubject.trim())
+                            if (!newTeacherName.trim() || !newTeacherSubject.trim()) {
+                              showError(
+                                'Mohon isi Nama Guru dan Mata Pelajaran Ampuan terlebih dahulu.'
+                              );
                               return;
+                            }
                             await addTeacher({
                               nip: `1990${Date.now().toString().slice(-6)}`,
                               fullName: newTeacherName.trim(),
@@ -2275,7 +2602,12 @@ export const PortalPage: React.FC = () => {
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
-                          if (!newSubjectName.trim() || !newSubjectCode.trim()) return;
+                          if (!newSubjectName.trim() || !newSubjectCode.trim()) {
+                            showError(
+                              'Mohon isi Kode Mapel dan Nama Mata Pelajaran terlebih dahulu.'
+                            );
+                            return;
+                          }
                           await addSubject({
                             code: newSubjectCode.trim().toUpperCase(),
                             name: newSubjectName.trim(),
@@ -2771,7 +3103,7 @@ export const PortalPage: React.FC = () => {
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3 no-print">
+                        <div className="flex flex-wrap items-center gap-2 no-print">
                           <select
                             aria-label="Pilih NISN Anak Didik"
                             value={verifiedChildNisn}
@@ -2784,6 +3116,13 @@ export const PortalPage: React.FC = () => {
                               </option>
                             ))}
                           </select>
+                          <button
+                            type="button"
+                            onClick={handleDownloadStudentReportTxt}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
+                          >
+                            <span>Unduh Transkrip (.TXT)</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => window.print()}

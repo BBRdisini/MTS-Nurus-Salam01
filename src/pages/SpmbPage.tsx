@@ -50,6 +50,13 @@ export const SpmbPage: React.FC = () => {
     docIjazah: '',
   });
 
+  const [toastNotice, setToastNotice] = useState<string | null>(null);
+
+  const showSpmbNotice = (msg: string) => {
+    setToastNotice(msg);
+    setTimeout(() => setToastNotice(null), 4000);
+  };
+
   const handleFileSelect = (
     field: 'docKK' | 'docAkta' | 'docFoto' | 'docIjazah',
     e: React.ChangeEvent<HTMLInputElement>
@@ -65,11 +72,94 @@ export const SpmbPage: React.FC = () => {
     }
   };
 
+  const handleQuickFillSampleApplicant = () => {
+    setForm({
+      fullName: 'Muhammad Raffa Al-Fatih',
+      nisn: '0128391088',
+      birthPlace: 'Kudus',
+      birthDate: '2014-08-17',
+      gender: 'L',
+      previousSchool: 'MI NU Banat / Gebog Kudus',
+      parentName: 'Bpk. H. Abdul Karim',
+      whatsapp: '085700178277',
+      address: 'Desa Besito, Kec. Gebog, Kab. Kudus, Jawa Tengah',
+      waveId: cms.spmbConfig.waves[0]?.id || 'gelombang-1',
+      paymentMethod: 'qris',
+      docKK: 'kartu_keluarga_raffa.pdf',
+      docAkta: 'akta_kelahiran_raffa.pdf',
+      docFoto: 'pas_foto_raffa_3x4.jpg',
+      docIjazah: 'skl_mi_gebog.pdf',
+    });
+    setErrors({});
+    showSpmbNotice(
+      'Contoh data calon peserta didik berhasil dimuat. Klik "Kirim Formulir Pendaftaran" untuk menerbitkan Nomor Pendaftaran & Bukti PDF.'
+    );
+  };
+
+  const handleResetForm = () => {
+    setForm({
+      fullName: '',
+      nisn: '',
+      birthPlace: '',
+      birthDate: '2014-06-15',
+      gender: 'L',
+      previousSchool: '',
+      parentName: '',
+      whatsapp: '',
+      address: '',
+      waveId: cms.spmbConfig.waves[0]?.id || 'gelombang-1',
+      paymentMethod: 'qris',
+      docKK: '',
+      docAkta: '',
+      docFoto: '',
+      docIjazah: '',
+    });
+    setErrors({});
+    showSpmbNotice('Formulir pendaftaran telah dikosongkan.');
+  };
+
+  const handleDownloadProofTxt = (record: SpmbApplicantRecord) => {
+    const content = [
+      '====================================================================',
+      `BUKTI PENDAFTARAN RESMI SPMB ${cms.spmbConfig.academicYear}`,
+      'MTs NU NURUSSALAM KUDUS (Kec. Gebog, Kab. Kudus, Jawa Tengah)',
+      '====================================================================',
+      `Nomor Pendaftaran : ${record.regNumber}`,
+      `Tanggal Daftar    : ${record.createdAt}`,
+      `Nama Lengkap      : ${record.fullName}`,
+      `NISN              : ${record.nisn}`,
+      `Tempat, Tgl Lahir : ${record.birthPlace}, ${record.birthDate}`,
+      `Jenis Kelamin     : ${record.gender === 'L' ? 'Laki-laki' : 'Perempuan'}`,
+      `Asal Sekolah      : ${record.previousSchool}`,
+      `Orang Tua / Wali  : ${record.parentName}`,
+      `WhatsApp Aktif    : ${record.whatsapp}`,
+      `Alamat            : ${record.address}`,
+      `Metode Pembayaran : ${record.paymentMethod.toUpperCase()} (${record.paymentStatus.toUpperCase()})`,
+      `Status Seleksi    : ${record.selectionStatus.replace(/_/g, ' ').toUpperCase()}`,
+      `Dokumen Terunggah : ${record.documentsSummary}`,
+      '====================================================================',
+      `Kontak Sekretariat: WhatsApp ${cms.topBar.whatsappDisplay}`,
+      'Lokasi Maps       : https://www.google.com/maps?q=-6.7542,110.8429',
+    ].join('\n');
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Bukti-${record.regNumber}-MTs-NU-NURUSSALAM-KUDUS.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showSpmbNotice(`File Bukti Pendaftaran (${record.regNumber}) berhasil diunduh.`);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const validation = validateSpmbForm(form);
     if (!validation.valid) {
       setErrors(validation.errors);
+      showSpmbNotice('Mohon lengkapi seluruh kolom wajib yang ditandai merah.');
       return;
     }
 
@@ -80,6 +170,9 @@ export const SpmbPage: React.FC = () => {
       setSubmittedRecord(record);
       setSearchedRecord(record);
       setActiveTab('proof');
+      showSpmbNotice(
+        `Pendaftaran berhasil! Nomor Pendaftaran Unik Anda: ${record.regNumber}.`
+      );
     } finally {
       setSubmitting(false);
     }
@@ -88,7 +181,15 @@ export const SpmbPage: React.FC = () => {
   const handleSearchStatus = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return;
+    if (!q) {
+      if (spmbList[0]) {
+        setSearchedRecord(spmbList[0]);
+        setSearchQuery(spmbList[0].regNumber);
+        setSearchNotFound(false);
+        showSpmbNotice(`Menampilkan status pendaftar terbaru: ${spmbList[0].regNumber}`);
+      }
+      return;
+    }
 
     const match = spmbList.find(
       (item) =>
@@ -99,6 +200,7 @@ export const SpmbPage: React.FC = () => {
     if (match) {
       setSearchedRecord(match);
       setSearchNotFound(false);
+      showSpmbNotice(`Data ditemukan untuk pendaftar: ${match.fullName}`);
     } else {
       setSearchedRecord(null);
       setSearchNotFound(true);
@@ -187,6 +289,16 @@ export const SpmbPage: React.FC = () => {
           </div>
         </div>
 
+        {toastNotice && (
+          <div
+            role="status"
+            className="bg-[#087A48] text-white px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm no-print"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{toastNotice}</span>
+          </div>
+        )}
+
         {/* TAB 1: FORMULIR PENDAFTARAN ONLINE */}
         {activeTab === 'form' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -195,7 +307,7 @@ export const SpmbPage: React.FC = () => {
               noValidate
               className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-8"
             >
-              <div className="pb-4 border-b border-slate-200 flex items-center justify-between">
+              <div className="pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-extrabold text-[#102B3F]">
                     Formulir Pendaftaran Calon Peserta Didik Baru
@@ -204,9 +316,22 @@ export const SpmbPage: React.FC = () => {
                     Isi seluruh data sesuai Kartu Keluarga (KK) dan Akta Kelahiran.
                   </p>
                 </div>
-                <span className="text-xs font-mono-tabular text-[#087A48] font-bold">
-                  TA {cms.spmbConfig.academicYear}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleQuickFillSampleApplicant}
+                    className="px-3 py-1.5 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                  >
+                    Isi Contoh Data Pendaftar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetForm}
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer"
+                  >
+                    Reset Form
+                  </button>
+                </div>
               </div>
 
               {Object.keys(errors).length > 0 && (
@@ -443,6 +568,14 @@ export const SpmbPage: React.FC = () => {
                         docFoto: p.docFoto || 'pas_foto_3x4.jpg',
                         docIjazah: p.docIjazah || 'skl_madrasah.pdf',
                       }));
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.docKK;
+                        delete next.docAkta;
+                        delete next.docFoto;
+                        return next;
+                      });
+                      showSpmbNotice('Nama berkas dokumen persyaratan contoh berhasil dimuat.');
                     }}
                     className="text-xs font-semibold text-[#087A48] hover:underline cursor-pointer"
                   >
@@ -787,7 +920,27 @@ export const SpmbPage: React.FC = () => {
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Notifikasi pendaftaran telah dijadwalkan via Fonnte WhatsApp Gateway</span>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadProofTxt(submittedRecord)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 text-[#087A48]" />
+                      <span>Unduh Bukti (.TXT)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchedRecord(submittedRecord);
+                        setSearchQuery(submittedRecord.regNumber);
+                        setActiveTab('status');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
+                    >
+                      <Search className="w-4 h-4 text-[#087A48]" />
+                      <span>Lacak Status Seleksi</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => window.print()}
@@ -808,6 +961,13 @@ export const SpmbPage: React.FC = () => {
                 <p className="text-xs text-slate-600">
                   Silakan isi formulir pendaftaran terlebih dahulu untuk menerbitkan Kartu Bukti Pendaftaran PDF.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('form')}
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                >
+                  Isi Formulir Pendaftaran →
+                </button>
               </div>
             )}
           </div>
@@ -847,6 +1007,28 @@ export const SpmbPage: React.FC = () => {
                   <span>Cek Status</span>
                 </button>
               </form>
+
+              {spmbList.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-500 font-semibold">
+                    Pilih Cepat Pendaftar Terdaftar:
+                  </span>
+                  {spmbList.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery(item.regNumber);
+                        setSearchedRecord(item);
+                        setSearchNotFound(false);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 font-mono-tabular font-bold text-[#087A48] cursor-pointer"
+                    >
+                      {item.regNumber} ({item.fullName})
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {searchNotFound && (
                 <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
