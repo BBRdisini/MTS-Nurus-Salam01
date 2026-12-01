@@ -4,13 +4,13 @@ import {
   ChevronDown,
   MapPin,
   Menu,
-  MessageCircle,
-  Phone,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { PWAInstallButton } from './PWAInstallPrompt';
+import { WhatsAppIcon } from './WhatsAppIcon';
+import { buildWhatsappChatUrl, formatIslamicWaTemplate } from '../utils/schoolLogic';
 
 export const TopAndNavbar: React.FC = () => {
   const { cms, loggedInAccount } = useSchool();
@@ -50,13 +50,19 @@ export const TopAndNavbar: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap">
             <a
-              href={cms.topBar.whatsappLink}
+              href={buildWhatsappChatUrl(
+                cms.topBar.whatsappDisplay,
+                formatIslamicWaTemplate('contact_admin', {
+                  recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+                  senderName: 'Pengunjung Website',
+                })
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 hover:text-[#C8A44D] transition-colors font-mono-tabular"
             >
-              <Phone className="w-3.5 h-3.5 text-[#C8A44D]" />
-              <span>WA: {cms.topBar.whatsappDisplay}</span>
+              <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />
+              <span>WA Admin: {cms.topBar.whatsappDisplay}</span>
             </a>
             <span aria-hidden="true" className="text-white/30 hidden sm:inline">·</span>
             <span className="hidden md:inline text-white/80">
@@ -392,8 +398,11 @@ export const FooterAndFloatingWA: React.FC = () => {
               <div className="text-lg font-extrabold tracking-tight text-white">
                 MTs NU NURUSSALAM KUDUS
               </div>
-              <p className="text-xs text-[#C8A44D] font-medium">
-                Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah
+              <p className="text-xs text-[#C8A44D] font-medium leading-relaxed">
+                {cms.schoolIdentity.fullAddress}
+              </p>
+              <p className="text-xs font-mono-tabular text-white/85">
+                NPSN: {cms.schoolIdentity.npsn} · Akreditasi {cms.schoolIdentity.accreditation} · Status {cms.schoolIdentity.schoolStatus} · Bentuk {cms.schoolIdentity.educationLevel}
               </p>
               <p className="text-sm text-white/80 leading-relaxed">
                 Lembaga pendidikan Islam tingkat Madrasah Tsanawiyah yang mengintegrasikan pembinaan akhlakul karimah, keunggulan akademik, dan literasi teknologi.
@@ -506,21 +515,29 @@ export const FooterAndFloatingWA: React.FC = () => {
 
           <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
             <p>© {new Date().getFullYear()} MTs NU NURUSSALAM KUDUS. Hak Cipta Dilindungi.</p>
-            <p>Sistem Informasi Madrasah Terintegrasi · Gebog, Kudus, Jawa Tengah</p>
+            <p>
+              NPSN {cms.schoolIdentity.npsn} · Akreditasi {cms.schoolIdentity.accreditation} · JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Gebog, Kudus
+            </p>
           </div>
         </div>
       </footer>
 
       {/* Floating Official WhatsApp Button */}
       <a
-        href={cms.topBar.whatsappLink}
+        href={buildWhatsappChatUrl(
+          cms.topBar.whatsappDisplay,
+          formatIslamicWaTemplate('contact_admin', {
+            recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+            senderName: 'Pengunjung Website / Wali Murid',
+          })
+        )}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Hubungi WhatsApp Resmi MTs NU NURUSSALAM KUDUS"
+        aria-label="Hubungi WhatsApp Admin Resmi MTs NU NURUSSALAM KUDUS"
         className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#087A48] hover:bg-[#064D32] text-white text-xs font-semibold shadow-lg border border-white/20 transition-transform duration-200 hover:-translate-y-0.5"
       >
-        <MessageCircle className="w-4 h-4 text-[#C8A44D]" />
-        <span>WhatsApp Panitia</span>
+        <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
+        <span>WhatsApp Admin</span>
       </a>
     </>
   );

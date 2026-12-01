@@ -50,6 +50,7 @@ export interface ManagedUserAccount {
   id: string;
   username: string;
   email: string;
+  whatsapp: string;
   fullName: string;
   role: UserRole;
   password: string;
@@ -195,6 +196,7 @@ interface SchoolContextValue {
     newRole?: UserRole;
     newLinkedNisn?: string;
     newFullName?: string;
+    newWhatsapp?: string;
   }) => { ok: boolean; message: string };
   logoutPortalAccount: () => void;
   deleteUserAccount: (accountId: string) => { ok: boolean; message: string };
@@ -203,6 +205,11 @@ interface SchoolContextValue {
     message: string;
     account?: ManagedUserAccount;
   };
+  recordWhatsappContact: (params: {
+    recipientName: string;
+    phone: string;
+    templateTitle: string;
+  }) => void;
   signInWithGoogle: () => Promise<{ ok: boolean; message: string }>;
   signOutUser: () => Promise<void>;
   updateCmsState: (
@@ -228,9 +235,17 @@ interface SchoolContextValue {
   ) => Promise<void>;
   convertApplicantToStudent: (id: string, targetClass: string) => Promise<void>;
   addStudent: (student: Omit<StudentRecord, 'id'>) => Promise<void>;
+  updateStudent: (id: string, data: Partial<Omit<StudentRecord, 'id'>>) => Promise<void>;
+  deleteStudent: (id: string) => Promise<void>;
   addTeacher: (teacher: Omit<TeacherRecord, 'id'>) => Promise<void>;
+  updateTeacher: (id: string, data: Partial<Omit<TeacherRecord, 'id'>>) => Promise<void>;
+  deleteTeacher: (id: string) => Promise<void>;
   addClassRoom: (cls: Omit<ClassRoomRecord, 'id'>) => Promise<void>;
+  updateClassRoom: (id: string, data: Partial<Omit<ClassRoomRecord, 'id'>>) => Promise<void>;
+  deleteClassRoom: (id: string) => Promise<void>;
   addSubject: (subj: Omit<SubjectRecord, 'id'>) => Promise<void>;
+  updateSubject: (id: string, data: Partial<Omit<SubjectRecord, 'id'>>) => Promise<void>;
+  deleteSubject: (id: string) => Promise<void>;
   saveStudentGrade: (
     gradeInput: Omit<StudentGradeRecord, 'id' | 'finalScore' | 'predicate' | 'description'>
   ) => Promise<void>;
@@ -254,7 +269,7 @@ const INITIAL_STUDENTS: StudentRecord[] = [
     className: 'VII-A',
     academicYear: '2027/2028',
     parentName: 'H. Ahmad Syafi’i',
-    whatsapp: '085700178277',
+    whatsapp: '082326110578',
     status: 'Aktif',
   },
   {
@@ -265,7 +280,7 @@ const INITIAL_STUDENTS: StudentRecord[] = [
     className: 'VII-A',
     academicYear: '2027/2028',
     parentName: 'Hj. Siti Khadijah',
-    whatsapp: '085700178277',
+    whatsapp: '082326110578',
     status: 'Aktif',
   },
   {
@@ -276,7 +291,7 @@ const INITIAL_STUDENTS: StudentRecord[] = [
     className: 'VII-A',
     academicYear: '2027/2028',
     parentName: 'Bpk. H. Mulyono',
-    whatsapp: '085700178277',
+    whatsapp: '082326110578',
     status: 'Aktif',
   },
   {
@@ -287,7 +302,7 @@ const INITIAL_STUDENTS: StudentRecord[] = [
     className: 'VII-A',
     academicYear: '2027/2028',
     parentName: 'Bpk. Lukman Hakim',
-    whatsapp: '085700178277',
+    whatsapp: '082326110578',
     status: 'Aktif',
   },
   {
@@ -298,7 +313,7 @@ const INITIAL_STUDENTS: StudentRecord[] = [
     className: 'VII-A',
     academicYear: '2027/2028',
     parentName: 'Bpk. Hendra Wijaya',
-    whatsapp: '085700178277',
+    whatsapp: '082326110578',
     status: 'Aktif',
   },
 ];
@@ -308,6 +323,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-superadmin',
     username: 'superadmin',
     email: 'superadmin@mtsnurussalam.sch.id',
+    whatsapp: '+06282326110578',
     fullName: 'Kepala & Super Admin MTs NU NURUSSALAM KUDUS',
     role: 'super_admin',
     password: 'SuperAdmin2027!',
@@ -320,6 +336,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-admin',
     username: 'admin.madrasah',
     email: 'admin@mtsnurussalam.sch.id',
+    whatsapp: '+06282326110578',
     fullName: 'Admin Tata Usaha Madrasah',
     role: 'admin_madrasah',
     password: 'AdminNs2027!',
@@ -332,6 +349,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-panitia',
     username: 'panitia.spmb',
     email: 'spmb@mtsnurussalam.sch.id',
+    whatsapp: '+06282326110578',
     fullName: 'Ketua Panitia SPMB 2027/2028',
     role: 'panitia_spmb',
     password: 'SpmbNs2027!',
@@ -344,6 +362,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-guru-1',
     username: 'guru.arifin',
     email: 'arifin@mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
     role: 'guru',
     password: 'GuruArifin27',
@@ -356,6 +375,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-guru-2',
     username: 'guru.nisa',
     email: 'nisa@mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Ibu Nisa Rahmawati, S.Kom.',
     role: 'guru',
     password: 'GuruNisa2027',
@@ -368,6 +388,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-siswa-1',
     username: 'siswa.zidan',
     email: 'zidan@siswa.mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Muhammad Zidan Al-Faruq',
     role: 'siswa',
     password: 'SiswaZidan01',
@@ -381,6 +402,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-siswa-2',
     username: 'siswa.aisyah',
     email: 'aisyah@siswa.mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Aisyah Nurul Izzah',
     role: 'siswa',
     password: 'SiswaAisyah02',
@@ -394,6 +416,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-wali-1',
     username: 'wali.syafii',
     email: 'syafii@wali.mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'H. Ahmad Syafi’i (Wali dari M. Zidan Al-Faruq)',
     role: 'wali_murid',
     password: 'WaliZidan2027',
@@ -407,6 +430,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-wali-2',
     username: 'wali.khadijah',
     email: 'khadijah@wali.mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Hj. Siti Khadijah (Wali dari Aisyah Nurul Izzah)',
     role: 'wali_murid',
     password: 'WaliAisyah2027',
@@ -420,6 +444,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-pending-wali-3',
     username: 'wali.mulyono',
     email: 'mulyono@wali.mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Bpk. H. Mulyono (Wali dari Ahmad Faiz Habibi)',
     role: 'wali_murid',
     password: 'WaliFaiz2027',
@@ -432,6 +457,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     id: 'acc-pending-guru-3',
     username: 'guru.fauzan',
     email: 'fauzan@mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     fullName: 'Ust. Ahmad Fauzan, S.Pd.',
     role: 'guru',
     password: 'GuruFauzan27',
@@ -448,7 +474,7 @@ const INITIAL_TEACHERS: TeacherRecord[] = [
     fullName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
     subjectSpecialty: 'Al-Qur’an Hadis & Fikih',
     roleTitle: 'Koordinator Kurikulum Keislaman',
-    phone: '0857-0017-8277',
+    phone: '+06282326110578',
   },
   {
     id: 'tch-2',
@@ -456,7 +482,7 @@ const INITIAL_TEACHERS: TeacherRecord[] = [
     fullName: 'Ibu Nisa Rahmawati, S.Kom.',
     subjectSpecialty: 'Informatika & Literasi Digital',
     roleTitle: 'Kepala Laboratorium Komputer',
-    phone: '0857-0017-8277',
+    phone: '+06282326110578',
   },
 ];
 
@@ -913,7 +939,7 @@ const INITIAL_SPMB: SpmbApplicantRecord[] = [
     gender: 'L',
     previousSchool: 'MI NU Gebog Kudus',
     parentName: 'H. Ahmad Syafi’i',
-    whatsapp: '085700178277',
+    whatsapp: '+06282326110578',
     address: 'Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah',
     waveId: 'gelombang-1',
     paymentMethod: 'qris',
@@ -929,8 +955,22 @@ const INITIAL_SPMB: SpmbApplicantRecord[] = [
 export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [cms, setCms] = useState<MadrasahCmsState>(() => {
     try {
-      const cached = localStorage.getItem('mts_nu_ns_cms_v3');
-      if (cached) return { ...INITIAL_CMS_STATE, ...JSON.parse(cached) };
+      const cached = localStorage.getItem('mts_nu_ns_cms_v5');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return {
+          ...INITIAL_CMS_STATE,
+          ...parsed,
+          schoolIdentity: {
+            ...INITIAL_CMS_STATE.schoolIdentity,
+            ...(parsed?.schoolIdentity || {}),
+          },
+          contact: {
+            ...INITIAL_CMS_STATE.contact,
+            ...(parsed?.contact || {}),
+          },
+        };
+      }
     } catch {
       // ignore storage error
     }
@@ -939,11 +979,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [userAccounts, setUserAccounts] = useState<ManagedUserAccount[]>(() => {
     try {
-      const cached = localStorage.getItem('mts_nu_ns_accounts_v3');
+      const cached = localStorage.getItem('mts_nu_ns_accounts_v4');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          return parsed.map((a: ManagedUserAccount) => ({
+            ...a,
+            whatsapp: a.whatsapp || '+06282326110578',
+          }));
         }
       }
     } catch {
@@ -954,7 +997,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [loggedInAccount, setLoggedInAccount] = useState<ManagedUserAccount | null>(() => {
     try {
-      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
       if (cachedAcc) {
         return JSON.parse(cachedAcc);
       }
@@ -968,7 +1011,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [authReady, setAuthReady] = useState(false);
   const [activeRole, setActiveRoleState] = useState<UserRole>(() => {
     try {
-      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
       if (cachedAcc) {
         const parsed = JSON.parse(cachedAcc);
         if (parsed?.role) return parsed.role as UserRole;
@@ -981,7 +1024,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeApprovalStatus, setActiveApprovalStatus] =
     useState<AccountApprovalStatus>(() => {
       try {
-        const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+        const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
         if (cachedAcc) {
           const parsed = JSON.parse(cachedAcc);
           if (parsed?.approvalStatus) return parsed.approvalStatus as AccountApprovalStatus;
@@ -993,7 +1036,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   const [verifiedChildNisn, setVerifiedChildNisn] = useState<string>(() => {
     try {
-      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v3');
+      const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
       if (cachedAcc) {
         const parsed = JSON.parse(cachedAcc);
         if (parsed?.linkedNisn) return parsed.linkedNisn;
@@ -1006,7 +1049,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [spmbList, setSpmbList] = useState<SpmbApplicantRecord[]>(() => {
     try {
-      const cached = localStorage.getItem('mts_nu_ns_spmb_v3');
+      const cached = localStorage.getItem('mts_nu_ns_spmb_v4');
       if (cached) return JSON.parse(cached);
     } catch {
       // ignore
@@ -1014,11 +1057,66 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return INITIAL_SPMB;
   });
 
-  const [students, setStudents] = useState<StudentRecord[]>(INITIAL_STUDENTS);
-  const [teachers, setTeachers] = useState<TeacherRecord[]>(INITIAL_TEACHERS);
-  const [classes, setClasses] = useState<ClassRoomRecord[]>(INITIAL_CLASSES);
-  const [subjects, setSubjects] = useState<SubjectRecord[]>(INITIAL_SUBJECTS);
-  const [grades, setGrades] = useState<StudentGradeRecord[]>(INITIAL_GRADES);
+  const [students, setStudents] = useState<StudentRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_students_v4');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_STUDENTS;
+  });
+  const [teachers, setTeachers] = useState<TeacherRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_teachers_v4');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_TEACHERS;
+  });
+  const [classes, setClasses] = useState<ClassRoomRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_classes_v3');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_CLASSES;
+  });
+  const [subjects, setSubjects] = useState<SubjectRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_subjects_v3');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_SUBJECTS;
+  });
+  const [grades, setGrades] = useState<StudentGradeRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_grades_v3');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_GRADES;
+  });
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
     {
       id: 'log-init-1',
@@ -1035,7 +1133,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_cms_v3', JSON.stringify(cms));
+      localStorage.setItem('mts_nu_ns_cms_v5', JSON.stringify(cms));
     } catch {
       // ignore
     }
@@ -1043,7 +1141,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_accounts_v3', JSON.stringify(userAccounts));
+      localStorage.setItem('mts_nu_ns_accounts_v4', JSON.stringify(userAccounts));
     } catch {
       // ignore
     }
@@ -1052,9 +1150,9 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     try {
       if (loggedInAccount) {
-        sessionStorage.setItem('mts_nu_ns_session_v3', JSON.stringify(loggedInAccount));
+        sessionStorage.setItem('mts_nu_ns_session_v4', JSON.stringify(loggedInAccount));
       } else {
-        sessionStorage.removeItem('mts_nu_ns_session_v3');
+        sessionStorage.removeItem('mts_nu_ns_session_v4');
       }
     } catch {
       // ignore
@@ -1063,11 +1161,51 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_spmb_v3', JSON.stringify(spmbList));
+      localStorage.setItem('mts_nu_ns_spmb_v4', JSON.stringify(spmbList));
     } catch {
       // ignore
     }
   }, [spmbList]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_students_v4', JSON.stringify(students));
+    } catch {
+      // ignore
+    }
+  }, [students]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_teachers_v4', JSON.stringify(teachers));
+    } catch {
+      // ignore
+    }
+  }, [teachers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_classes_v3', JSON.stringify(classes));
+    } catch {
+      // ignore
+    }
+  }, [classes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_subjects_v3', JSON.stringify(subjects));
+    } catch {
+      // ignore
+    }
+  }, [subjects]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_grades_v3', JSON.stringify(grades));
+    } catch {
+      // ignore
+    }
+  }, [grades]);
 
   // Listen to Firebase Auth state
   useEffect(() => {
@@ -1296,6 +1434,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: `acc-${Date.now()}`,
       username: input.username.trim(),
       email: input.email.trim(),
+      whatsapp: input.whatsapp.trim(),
       fullName: input.fullName.trim(),
       role: input.role,
       password: input.password,
@@ -1324,7 +1463,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     appendAuditLog(
       'AUTH_REGISTER_PENDING',
       newAcc.username,
-      `Pendaftaran akun baru ${newAcc.fullName} (${newAcc.role}) berstatus PENDING menunggu persetujuan Super Admin / Admin.`,
+      `Pendaftaran akun baru ${newAcc.fullName} (${newAcc.role}, WA: ${newAcc.whatsapp}) berstatus PENDING menunggu persetujuan Super Admin / Admin.`,
       'RBAC Auth'
     );
 
@@ -1422,6 +1561,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                     ? params.newLinkedNisn
                     : acc.linkedNisn,
                 fullName: params.newFullName?.trim() || acc.fullName,
+                whatsapp: params.newWhatsapp?.trim() || acc.whatsapp,
               }
             : acc
         )
@@ -1439,6 +1579,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                     ? params.newLinkedNisn
                     : prev.linkedNisn,
                 fullName: params.newFullName?.trim() || prev.fullName,
+                whatsapp: params.newWhatsapp?.trim() || prev.whatsapp,
               }
             : null
         );
@@ -1447,7 +1588,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       appendAuditLog(
         'ACCOUNT_PASSWORD_UPDATED',
         target.username,
-        `${activeRole.toUpperCase()} memperbarui password / hak akses untuk akun ${target.fullName} (${target.role}).`,
+        `${activeRole.toUpperCase()} memperbarui password / hak akses / WhatsApp untuk akun ${target.fullName} (${target.role}).`,
         'RBAC Auth'
       );
 
@@ -1521,6 +1662,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: `acc-${Date.now()}`,
       username: input.username.trim(),
       email: input.email.trim(),
+      whatsapp: input.whatsapp.trim(),
       fullName: input.fullName.trim(),
       role: input.role,
       password: input.password.trim(),
@@ -1543,7 +1685,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     appendAuditLog(
       'ADMIN_CREATE_ACCOUNT',
       newAcc.username,
-      `${approverLabel} membuat akun resmi baru: ${newAcc.fullName} (${newAcc.username} - ${newAcc.role}).`,
+      `${approverLabel} membuat akun resmi baru: ${newAcc.fullName} (${newAcc.username} - ${newAcc.role}, WA: ${newAcc.whatsapp}).`,
       'RBAC Auth'
     );
 
@@ -1552,6 +1694,19 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       account: newAcc,
       message: `Akun baru ${newAcc.fullName} (${newAcc.username}) berhasil dibuat dengan status APPROVED.`,
     };
+  };
+
+  const recordWhatsappContact: SchoolContextValue['recordWhatsappContact'] = ({
+    recipientName,
+    phone,
+    templateTitle,
+  }) => {
+    appendAuditLog(
+      'WHATSAPP_DIRECT_OUTREACH',
+      phone,
+      `Menghubungi ${recipientName} (${phone}) via WhatsApp dengan template "${templateTitle}".`,
+      'Fonnte WA Gateway'
+    );
   };
 
   const signInWithGoogle = async (): Promise<{ ok: boolean; message: string }> => {
@@ -1983,8 +2138,37 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     appendAuditLog(
       'ACADEMIC_ADD_STUDENT',
       student.nisn,
-      `Menambahkan data siswa aktif: ${student.fullName}`
+      `Menambahkan data siswa aktif: ${student.fullName} (Kelas ${student.className})`
     );
+  };
+
+  const updateStudent = async (
+    id: string,
+    data: Partial<Omit<StudentRecord, 'id'>>
+  ) => {
+    const target = students.find((s) => s.id === id);
+    setStudents((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, ...data } : s))
+    );
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_UPDATE_STUDENT',
+        data.nisn || target.nisn,
+        `Memperbarui data siswa: ${data.fullName || target.fullName}`
+      );
+    }
+  };
+
+  const deleteStudent = async (id: string) => {
+    const target = students.find((s) => s.id === id);
+    setStudents((prev) => prev.filter((s) => s.id !== id));
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_DELETE_STUDENT',
+        target.nisn,
+        `Menghapus data siswa: ${target.fullName} (NISN: ${target.nisn})`
+      );
+    }
   };
 
   const addTeacher = async (teacher: Omit<TeacherRecord, 'id'>) => {
@@ -1993,8 +2177,37 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     appendAuditLog(
       'ACADEMIC_ADD_TEACHER',
       teacher.nip,
-      `Menambahkan data guru: ${teacher.fullName}`
+      `Menambahkan data guru: ${teacher.fullName} (${teacher.subjectSpecialty})`
     );
+  };
+
+  const updateTeacher = async (
+    id: string,
+    data: Partial<Omit<TeacherRecord, 'id'>>
+  ) => {
+    const target = teachers.find((t) => t.id === id);
+    setTeachers((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, ...data } : t))
+    );
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_UPDATE_TEACHER',
+        data.nip || target.nip,
+        `Memperbarui data tenaga pendidik: ${data.fullName || target.fullName}`
+      );
+    }
+  };
+
+  const deleteTeacher = async (id: string) => {
+    const target = teachers.find((t) => t.id === id);
+    setTeachers((prev) => prev.filter((t) => t.id !== id));
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_DELETE_TEACHER',
+        target.nip,
+        `Menghapus data tenaga pendidik: ${target.fullName}`
+      );
+    }
   };
 
   const addClassRoom = async (cls: Omit<ClassRoomRecord, 'id'>) => {
@@ -2007,14 +2220,72 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
+  const updateClassRoom = async (
+    id: string,
+    data: Partial<Omit<ClassRoomRecord, 'id'>>
+  ) => {
+    const target = classes.find((c) => c.id === id);
+    setClasses((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, ...data } : c))
+    );
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_UPDATE_CLASS',
+        data.name || target.name,
+        `Memperbarui kelas & jadwal: Kelas ${data.name || target.name}`
+      );
+    }
+  };
+
+  const deleteClassRoom = async (id: string) => {
+    const target = classes.find((c) => c.id === id);
+    setClasses((prev) => prev.filter((c) => c.id !== id));
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_DELETE_CLASS',
+        target.name,
+        `Menghapus rombongan belajar: Kelas ${target.name}`
+      );
+    }
+  };
+
   const addSubject = async (subj: Omit<SubjectRecord, 'id'>) => {
     const newItem: SubjectRecord = { ...subj, id: `sub-${Date.now()}` };
     setSubjects((prev) => [newItem, ...prev]);
     appendAuditLog(
       'ACADEMIC_ADD_SUBJECT',
       subj.code,
-      `Menambahkan mata pelajaran: ${subj.name}`
+      `Menambahkan mata pelajaran: ${subj.name} (${subj.code})`
     );
+  };
+
+  const updateSubject = async (
+    id: string,
+    data: Partial<Omit<SubjectRecord, 'id'>>
+  ) => {
+    const target = subjects.find((s) => s.id === id);
+    setSubjects((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, ...data } : s))
+    );
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_UPDATE_SUBJECT',
+        data.code || target.code,
+        `Memperbarui mata pelajaran: ${data.name || target.name}`
+      );
+    }
+  };
+
+  const deleteSubject = async (id: string) => {
+    const target = subjects.find((s) => s.id === id);
+    setSubjects((prev) => prev.filter((s) => s.id !== id));
+    if (target) {
+      appendAuditLog(
+        'ACADEMIC_DELETE_SUBJECT',
+        target.code,
+        `Menghapus mata pelajaran: ${target.name} (${target.code})`
+      );
+    }
   };
 
   const saveStudentGrade: SchoolContextValue['saveStudentGrade'] = async (
@@ -2080,6 +2351,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logoutPortalAccount,
         deleteUserAccount,
         createApprovedAccountByAdmin,
+        recordWhatsappContact,
         signInWithGoogle,
         signOutUser,
         updateCmsState,
@@ -2098,9 +2370,17 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateSpmbStatus,
         convertApplicantToStudent,
         addStudent,
+        updateStudent,
+        deleteStudent,
         addTeacher,
+        updateTeacher,
+        deleteTeacher,
         addClassRoom,
+        updateClassRoom,
+        deleteClassRoom,
         addSubject,
+        updateSubject,
+        deleteSubject,
         saveStudentGrade,
         sendFonnteNotification,
       }}

@@ -161,6 +161,14 @@ export interface MadrasahCmsState {
   };
   partners: PartnerItem[];
   testimonials: TestimonialItem[];
+  schoolIdentity: {
+    npsn: string;
+    npsnReferenceUrl: string;
+    accreditation: string;
+    schoolStatus: string;
+    educationLevel: string;
+    fullAddress: string;
+  };
   contact: {
     addressNote: string;
     districtLabel: string;
@@ -211,17 +219,17 @@ export const INITIAL_MADRASAH_PHOTOS: MadrasahPhotoAsset[] = [
 
 export const INITIAL_CMS_STATE: MadrasahCmsState = {
   topBar: {
-    whatsappDisplay: '0857-0017-8277',
-    whatsappLink: 'https://wa.me/6285700178277',
+    whatsappDisplay: '+06282326110578',
+    whatsappLink: 'https://wa.me/6282326110578',
     contactInfo: 'Layanan Informasi & Sekretariat SPMB 2027/2028',
-    locationLabel: 'Gebog, Kudus, Jawa Tengah',
+    locationLabel: 'Jl. Raya Besito No. 47 A, Gebog, Kudus',
     instagramUrl: 'https://www.instagram.com/mtsnurussalamkuduss?igsh=MWpsZmk5djV0OHZ4aA==',
     tiktokUrl: 'https://www.tiktok.com/@mtsnurussalamkudus?_t=8rseJ51APBY&_r=1',
     facebookUrl: 'https://www.facebook.com/share/1BCg3PvTA1/',
     youtubeUrl: 'https://youtube.com/@officialnurussalamkudus1687?si=qTgd-p_ygyq4W5Uc',
   },
   hero: {
-    badge: 'Madrasah Tsanawiyah · Gebog, Kudus · Tahun Ajaran 2027/2028',
+    badge: 'Madrasah Tsanawiyah (NPSN: 20364157 · Akreditasi A) · Gebog, Kudus · TA 2027/2028',
     headline: 'MEMBENTUK GENERASI ISLAMI, CERDAS, BERPRESTASI DAN BERAKHLAK MULIA',
     description:
       'MTs NU NURUSSALAM KUDUS hadir sebagai lembaga pendidikan Islam yang mengembangkan potensi peserta didik melalui pembelajaran berkualitas, nilai keislaman, karakter dan penguasaan teknologi.',
@@ -274,9 +282,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   about: {
     kicker: 'Tentang Madrasah',
     title: 'Pendidikan Islam Modern yang Berakar pada Akhlak dan Penguasaan Teknologi',
-    foundedYearNote: 'Identitas resmi dan tahun pendirian dikelola langsung melalui panel CMS Admin Madrasah.',
+    foundedYearNote: 'NPSN: 20364157 · Akreditasi A · Status Sekolah: Swasta · Bentuk Pendidikan: MTs',
     historyText:
-      'MTs NU NURUSSALAM KUDUS berlokasi di Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah. Madrasah ini berkomitmen menghadirkan lingkungan belajar yang kondusif, memadukan tradisi keilmuan Islam Ahlussunnah wal Jamaah dengan keterampilan literasi akademik dan teknologi masa kini.',
+      'MTs NU NURUSSALAM KUDUS berlokasi di JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah. Madrasah ini berkomitmen menghadirkan lingkungan belajar yang kondusif, memadukan tradisi keilmuan Islam Ahlussunnah wal Jamaah dengan keterampilan literasi akademik dan teknologi masa kini.',
     identityText:
       'Setiap peserta didik dibimbing secara personal oleh dewan guru agar tumbuh menjadi pribadi yang santun, disiplin dalam beribadah, cakap menggunakan perangkat teknologi informasi, serta siap melanjutkan pendidikan ke jenjang yang lebih tinggi.',
     excellenceList: [
@@ -567,7 +575,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       category: 'Prioritas SPMB',
       date: '30 November 2026',
       detail:
-        'Calon peserta didik dan wali murid dapat mengakses formulir pendaftaran online SPMB 2027/2028 atau menghubungi WhatsApp resmi madrasah di 0857-0017-8277. Jadwal gelombang, kuota, dan rincian biaya resmi diperbarui langsung oleh Panitia SPMB melalui database.',
+        'Calon peserta didik dan wali murid dapat mengakses formulir pendaftaran online SPMB 2027/2028 atau menghubungi WhatsApp Admin resmi madrasah di +06282326110578. Jadwal gelombang, kuota, dan rincian biaya resmi diperbarui langsung oleh Panitia SPMB melalui database.',
       isPriority: true,
     },
   ],
@@ -575,9 +583,9 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     academicYear: '2027/2028',
     headline: 'MASA DEPAN CERDAS DIMULAI DARI SINI',
     description: 'Jadilah bagian dari keluarga besar MTs NU NURUSSALAM KUDUS.',
-    bankAccountInfo: 'Konfirmasi Rekening Resmi Madrasah melalui Panitia SPMB (0857-0017-8277) / Diatur via CMS',
+    bankAccountInfo: 'Konfirmasi Rekening Resmi Madrasah melalui Admin / Panitia SPMB (+06282326110578) / Diatur via CMS',
     qrisMerchantName: 'MTs NU NURUSSALAM KUDUS (Konfigurasi QRIS Resmi Panitia)',
-    committeeWhatsapp: '0857-0017-8277',
+    committeeWhatsapp: '+06282326110578',
     waves: [
       {
         id: 'gelombang-1',
@@ -599,9 +607,17 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   },
   partners: [],
   testimonials: [],
+  schoolIdentity: {
+    npsn: '20364157',
+    npsnReferenceUrl: 'https://referensi.data.kemdikbud.go.id/pendidikan/npsn/20364157',
+    accreditation: 'A',
+    schoolStatus: 'Swasta',
+    educationLevel: 'MTs',
+    fullAddress: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
+  },
   contact: {
-    addressNote: 'Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah · Titik Koordinat: -6.7542, 110.8429',
-    districtLabel: 'Gebog, Kudus, Jawa Tengah',
+    addressNote: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah · Titik Koordinat: -6.7542, 110.8429',
+    districtLabel: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
     mapsEmbedQuery: '-6.7542,110.8429',
     mapsDirectUrl: 'https://www.google.com/maps?q=-6.7542,110.8429',
     operationalHours: 'Senin – Sabtu · 07.00 – 14.00 WIB (Atau sesuai ketetapan madrasah)',
@@ -609,6 +625,6 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   seo: {
     metaTitle: 'MTs NU NURUSSALAM KUDUS — Portal Resmi & Sistem Informasi Madrasah',
     metaDescription:
-      'Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS, Gebog, Kudus, Jawa Tengah.',
+      'Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS (NPSN: 20364157, Akreditasi A), Jl. Raya Besito No. 47 A, Gebog, Kudus, Jawa Tengah.',
   },
 };

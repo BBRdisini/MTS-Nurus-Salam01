@@ -9,7 +9,18 @@ import {
   canManageAccountAndPassword,
   calculateClassRankings,
   formatFonnteNotificationMessage,
+  normalizeWhatsappNumber,
+  buildWhatsappChatUrl,
+  formatIslamicWaTemplate,
 } from './schoolLogic';
+
+test('normalizeWhatsappNumber and buildWhatsappChatUrl handle +06282326110578 and local formats', () => {
+  assert.equal(normalizeWhatsappNumber('+06282326110578'), '6282326110578');
+  assert.equal(normalizeWhatsappNumber('082326110578'), '6282326110578');
+  assert.equal(normalizeWhatsappNumber('+62 823-2611-0578'), '6282326110578');
+  const url = buildWhatsappChatUrl('+06282326110578', "Assalamu'alaikum Wr. Wb.");
+  assert.ok(url.startsWith('https://wa.me/6282326110578?text='));
+});
 
 test('validateSpmbForm accepts valid applicant payload and rejects invalid inputs', () => {
   const validPayload = {
@@ -20,7 +31,7 @@ test('validateSpmbForm accepts valid applicant payload and rejects invalid input
     gender: 'L' as const,
     previousSchool: 'MI NU Gebog Kudus',
     parentName: 'H. Sulaiman',
-    whatsapp: '085700178277',
+    whatsapp: '082326110578',
     address: 'Desa Gondosari RT 02 RW 04, Kec. Gebog, Kab. Kudus',
     waveId: 'gelombang-1',
     paymentMethod: 'qris' as const,
@@ -46,21 +57,34 @@ test('validateSpmbForm accepts valid applicant payload and rejects invalid input
   assert.ok(invalidRes.errors.whatsapp);
 });
 
-test('validateAccountRegistration validates username, password, and linked NISN for wali_murid/siswa', () => {
+test('validateAccountRegistration enforces active WhatsApp number and linked NISN for wali_murid/siswa', () => {
   const validWali = validateAccountRegistration({
     fullName: 'H. Ahmad Syafi’i',
     username: 'wali.faruq',
     email: 'syafii@mtsnurussalam.sch.id',
+    whatsapp: '082326110578',
     password: 'Password123',
     role: 'wali_murid',
     linkedNisn: '0128391001',
   });
   assert.equal(validWali.valid, true);
 
+  const missingWhatsapp = validateAccountRegistration({
+    fullName: 'H. Ahmad Syafi’i',
+    username: 'wali.faruq',
+    email: 'syafii@mtsnurussalam.sch.id',
+    whatsapp: '',
+    password: 'Password123',
+    role: 'guru',
+  });
+  assert.equal(missingWhatsapp.valid, false);
+  assert.ok(missingWhatsapp.errors.whatsapp);
+
   const missingNisnWali = validateAccountRegistration({
     fullName: 'H. Ahmad Syafi’i',
     username: 'wali.faruq',
     email: 'syafii@mtsnurussalam.sch.id',
+    whatsapp: '+06282326110578',
     password: 'Password123',
     role: 'wali_murid',
     linkedNisn: '',
@@ -86,12 +110,10 @@ test('calculateFinalGrade computes weighted score and predicate accurately', () 
 });
 
 test('canRoleAccessModule enforces 6-tier RBAC permissions and blocks pending accounts', () => {
-  // Pending accounts are blocked from accessing any portal module until approved
   assert.equal(canRoleAccessModule('guru', 'grading', 'pending'), false);
   assert.equal(canRoleAccessModule('wali_murid', 'student_portal', 'pending'), false);
   assert.equal(canRoleAccessModule('admin_madrasah', 'user_management', 'rejected'), false);
 
-  // Approved accounts have distinct role-based module access
   assert.equal(canRoleAccessModule('super_admin', 'user_management', 'approved'), true);
   assert.equal(canRoleAccessModule('super_admin', 'fonnte_security', 'approved'), true);
   assert.equal(canRoleAccessModule('admin_madrasah', 'user_management', 'approved'), true);
@@ -115,7 +137,6 @@ test('canManageAccountAndPassword allows only approved Super Admin and Admin Mad
   assert.equal(canManageAccountAndPassword('admin_madrasah', 'siswa', 'approved'), true);
   assert.equal(canManageAccountAndPassword('admin_madrasah', 'wali_murid', 'approved'), true);
 
-  // Pending admin or non-admin roles cannot manage passwords
   assert.equal(canManageAccountAndPassword('admin_madrasah', 'guru', 'pending'), false);
   assert.equal(canManageAccountAndPassword('guru', 'siswa', 'approved'), false);
   assert.equal(canManageAccountAndPassword('wali_murid', 'siswa', 'approved'), false);
@@ -177,7 +198,7 @@ test('calculateClassRankings sorts class learning results accurately by averageS
   assert.equal(rankings[2].nisn, '001');
 });
 
-test('formatFonnteNotificationMessage includes registration number and official contact', () => {
+test('formatFonnteNotificationMessage and formatIslamicWaTemplate generate polite Islamic messages with official WhatsApp', () => {
   const msg = formatFonnteNotificationMessage({
     type: 'registration',
     recipientName: 'Ahmad Fauzi',
@@ -185,4 +206,16 @@ test('formatFonnteNotificationMessage includes registration number and official 
   });
   assert.ok(msg.includes('SPMB-2027-5678-001'));
   assert.ok(msg.includes('MTs NU NURUSSALAM KUDUS'));
+  assert.ok(msg.includes('6282326110578'));
+
+  const islamicMsg = formatIslamicWaTemplate('academic_progress', {
+    recipientName: 'H. Ahmad Syafi’i',
+    studentName: 'Muhammad Zidan Al-Faruq',
+    senderName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
+  });
+  assert.ok(islamicMsg.includes("Assalamu'alaikum Wr. Wb."));
+  assert.ok(islamicMsg.includes("Wassalamu'alaikum Wr. Wb."));
+  assert.ok(islamicMsg.includes('H. Ahmad Syafi’i'));
+  assert.ok(islamicMsg.includes('Muhammad Zidan Al-Faruq'));
 });
+

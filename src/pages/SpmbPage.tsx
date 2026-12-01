@@ -81,7 +81,7 @@ export const SpmbPage: React.FC = () => {
       gender: 'L',
       previousSchool: 'MI NU Banat / Gebog Kudus',
       parentName: 'Bpk. H. Abdul Karim',
-      whatsapp: '085700178277',
+      whatsapp: '082326110578',
       address: 'Desa Besito, Kec. Gebog, Kab. Kudus, Jawa Tengah',
       waveId: cms.spmbConfig.waves[0]?.id || 'gelombang-1',
       paymentMethod: 'qris',
@@ -122,7 +122,8 @@ export const SpmbPage: React.FC = () => {
     const content = [
       '====================================================================',
       `BUKTI PENDAFTARAN RESMI SPMB ${cms.spmbConfig.academicYear}`,
-      'MTs NU NURUSSALAM KUDUS (Kec. Gebog, Kab. Kudus, Jawa Tengah)',
+      'MTs NU NURUSSALAM KUDUS (NPSN: 20364157 · Akreditasi A)',
+      'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
       '====================================================================',
       `Nomor Pendaftaran : ${record.regNumber}`,
       `Tanggal Daftar    : ${record.createdAt}`,
@@ -525,7 +526,7 @@ export const SpmbPage: React.FC = () => {
                       onChange={(e) =>
                         setForm((p) => ({ ...p, whatsapp: e.target.value }))
                       }
-                      placeholder="Contoh: 085700178277"
+                      placeholder="Contoh: 082326110578"
                       className="w-full px-3.5 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-[#087A48]"
                     />
                   </div>
@@ -799,7 +800,7 @@ export const SpmbPage: React.FC = () => {
                       3. Pembayaran Tunai
                     </div>
                     <p>
-                      Datang langsung ke Sekretariat Panitia SPMB MTs NU NURUSSALAM KUDUS (Gebog, Kudus) dengan membawa cetak Bukti Pendaftaran.
+                      Datang langsung ke Sekretariat Panitia SPMB MTs NU NURUSSALAM KUDUS (JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus) dengan membawa cetak Bukti Pendaftaran.
                     </p>
                   </div>
                 </div>
@@ -844,7 +845,7 @@ export const SpmbPage: React.FC = () => {
                       MTs NU NURUSSALAM KUDUS
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah · WA:{' '}
+                      JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah · NPSN: 20364157 · Akreditasi A · WA:{' '}
                       {cms.topBar.whatsappDisplay}
                     </p>
                   </div>

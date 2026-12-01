@@ -6,7 +6,9 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Award,
+  BadgeCheck,
   BookOpen,
   Building2,
   Calendar as CalendarIcon,
@@ -14,20 +16,24 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Flag,
   GraduationCap,
   Handshake,
+  Hash,
   MapPin,
-  MessageCircle,
   Monitor,
   Newspaper,
   Play,
   Quote,
+  Star,
   Users,
   X,
   ZoomIn,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { AnnouncementItem, MadrasahPhotoAsset, NewsItem } from '../data/initialCmsData';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import { buildWhatsappChatUrl, formatIslamicWaTemplate } from '../utils/schoolLogic';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -343,15 +349,15 @@ export const HomePage: React.FC = () => {
             </div>
             <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-4">
               <p className="text-xs font-bold text-[#087A48]">
-                MTs NU NURUSSALAM KUDUS · Gebog, Kudus, Jawa Tengah
+                MTs NU NURUSSALAM KUDUS · NPSN {cms.schoolIdentity.npsn} · Akreditasi {cms.schoolIdentity.accreditation}
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
-                {cms.about.foundedYearNote}
+                {cms.schoolIdentity.fullAddress}
               </p>
             </div>
           </div>
 
-          {/* Right: Editorial Profile Prose */}
+          {/* Right: Editorial Profile Prose & Identitas Resmi Sekolah */}
           <div className="lg:col-span-6 flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <p className="text-xs font-bold text-[#087A48] tracking-wide">
@@ -366,6 +372,75 @@ export const HomePage: React.FC = () => {
               <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
                 {cms.about.identityText}
               </p>
+            </div>
+
+            {/* Identitas & Akreditasi Resmi (Akreditasi, Status Sekolah, NPSN, Bentuk Pendidikan + Alamat) */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-full bg-emerald-50 border border-[#087A48]/20 text-[#087A48] flex items-center justify-center shrink-0">
+                    <Star className="w-4 h-4 fill-current" />
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 block">Akreditasi</span>
+                    <strong className="text-sm font-extrabold text-[#102B3F]">
+                      {cms.schoolIdentity.accreditation}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-full bg-emerald-50 border border-[#087A48]/20 text-[#087A48] flex items-center justify-center shrink-0">
+                    <BadgeCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 block">Status Sekolah</span>
+                    <strong className="text-sm font-extrabold text-[#102B3F]">
+                      {cms.schoolIdentity.schoolStatus}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-full bg-emerald-50 border border-[#087A48]/20 text-[#087A48] flex items-center justify-center shrink-0">
+                    <Hash className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 block">NPSN</span>
+                    <a
+                      href={cms.schoolIdentity.npsnReferenceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-sm font-extrabold font-mono-tabular text-[#087A48] hover:underline"
+                    >
+                      <span>{cms.schoolIdentity.npsn}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-full bg-emerald-50 border border-[#087A48]/20 text-[#087A48] flex items-center justify-center shrink-0">
+                    <Flag className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 block">
+                      Bentuk Pendidikan
+                    </span>
+                    <strong className="text-sm font-extrabold text-[#102B3F]">
+                      {cms.schoolIdentity.educationLevel}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-start gap-2.5 text-xs text-slate-600">
+                <MapPin className="w-4 h-4 text-[#087A48] shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-[#102B3F] block">Alamat Madrasah:</span>
+                  <span>{cms.schoolIdentity.fullAddress}</span>
+                </div>
+              </div>
             </div>
 
             <div className="space-y-2.5 pt-2 border-t border-slate-200">
@@ -1411,13 +1486,18 @@ export const HomePage: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <a
-                  href={cms.topBar.whatsappLink}
+                  href={buildWhatsappChatUrl(
+                    cms.topBar.whatsappDisplay,
+                    formatIslamicWaTemplate('spmb_info', {
+                      recipientName: 'Panitia SPMB / Admin MTs NU NURUSSALAM KUDUS',
+                    })
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-semibold text-white border border-white/30 hover:bg-white/10 rounded-lg transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#C8A44D]" />
-                  <span>WhatsApp Panitia ({cms.spmbConfig.committeeWhatsapp})</span>
+                  <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
+                  <span>WhatsApp Admin ({cms.spmbConfig.committeeWhatsapp})</span>
                 </a>
               </div>
             </div>
@@ -1540,13 +1620,13 @@ export const HomePage: React.FC = () => {
               <div className="space-y-5">
                 <div>
                   <h3 className="text-xs font-bold text-[#087A48]">
-                    Lokasi Madrasah
+                    Alamat Resmi &amp; Identitas Madrasah
                   </h3>
-                  <p className="text-base font-bold text-[#102B3F] mt-1">
-                    {cms.contact.districtLabel}
+                  <p className="text-sm sm:text-base font-bold text-[#102B3F] mt-1 leading-snug">
+                    {cms.schoolIdentity.fullAddress}
                   </p>
-                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    {cms.contact.addressNote}
+                  <p className="text-xs font-mono-tabular text-slate-600 mt-1.5">
+                    NPSN: {cms.schoolIdentity.npsn} · Akreditasi: {cms.schoolIdentity.accreditation} · Status: {cms.schoolIdentity.schoolStatus} · Bentuk: {cms.schoolIdentity.educationLevel}
                   </p>
                   <a
                     href="https://www.google.com/maps?q=-6.7542,110.8429"
@@ -1561,14 +1641,21 @@ export const HomePage: React.FC = () => {
 
                 <div>
                   <h3 className="text-xs font-bold text-[#087A48]">
-                    WhatsApp Resmi Madrasah &amp; Panitia SPMB
+                    WhatsApp Admin Resmi Madrasah &amp; Panitia SPMB
                   </h3>
                   <a
-                    href={cms.topBar.whatsappLink}
+                    href={buildWhatsappChatUrl(
+                      cms.topBar.whatsappDisplay,
+                      formatIslamicWaTemplate('contact_admin', {
+                        recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+                        senderName: 'Calon Wali / Tamu Madrasah',
+                      })
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 text-lg font-extrabold text-[#102B3F] hover:text-[#087A48] font-mono-tabular mt-1"
                   >
+                    <WhatsAppIcon className="w-5 h-5 text-[#16A34A]" />
                     <span>{cms.topBar.whatsappDisplay}</span>
                     <ExternalLink className="w-4 h-4" />
                   </a>

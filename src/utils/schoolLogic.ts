@@ -40,6 +40,7 @@ export interface NewAccountRegistrationInput {
   fullName: string;
   username: string;
   email: string;
+  whatsapp: string;
   password: string;
   role: UserRole;
   linkedNisn?: string;
@@ -48,6 +49,40 @@ export interface NewAccountRegistrationInput {
 export interface ValidationResult {
   valid: boolean;
   errors: Record<string, string>;
+}
+
+/**
+ * Normalizes Indonesian / international phone input into clean wa.me digits.
+ * Handles formats like '+06282326110578', '+62 823-2611-0578', '082326110578', '6282326110578'.
+ */
+export function normalizeWhatsappNumber(raw: string): string {
+  const digits = (raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('062')) {
+    return `62${digits.slice(3)}`;
+  }
+  if (digits.startsWith('62')) {
+    return digits;
+  }
+  if (digits.startsWith('0')) {
+    return `62${digits.slice(1)}`;
+  }
+  if (digits.startsWith('8')) {
+    return `62${digits}`;
+  }
+  return digits;
+}
+
+/**
+ * Builds a valid WhatsApp click-to-chat URL with optional pre-filled message.
+ */
+export function buildWhatsappChatUrl(phone: string, message?: string): string {
+  const normalized = normalizeWhatsappNumber(phone);
+  if (!normalized) return 'https://wa.me/6282326110578';
+  const base = `https://wa.me/${normalized}`;
+  return message && message.trim()
+    ? `${base}?text=${encodeURIComponent(message.trim())}`
+    : base;
 }
 
 /**
@@ -91,7 +126,7 @@ export function validateSpmbForm(input: SpmbFormInput): ValidationResult {
   }
 
   const whatsapp = input.whatsapp.trim();
-  if (!/^[0-9+\-]{8,24}$/.test(whatsapp)) {
+  if (!/^[0-9+\-\s]{8,24}$/.test(whatsapp) || normalizeWhatsappNumber(whatsapp).length < 9) {
     errors.whatsapp = 'Nomor WhatsApp wajib berupa angka valid (8–24 digit).';
   }
 
@@ -126,6 +161,7 @@ export function validateSpmbForm(input: SpmbFormInput): ValidationResult {
 
 /**
  * Validates new account registration inputs before creating a pending account.
+ * Requires an active WhatsApp number so Guru and Admin can contact the user directly.
  */
 export function validateAccountRegistration(input: NewAccountRegistrationInput): ValidationResult {
   const errors: Record<string, string> = {};
@@ -143,6 +179,12 @@ export function validateAccountRegistration(input: NewAccountRegistrationInput):
   const email = input.email.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     errors.email = 'Alamat email tidak valid.';
+  }
+
+  const whatsapp = (input.whatsapp || '').trim();
+  const normalizedWa = normalizeWhatsappNumber(whatsapp);
+  if (!whatsapp || !/^[0-9+\-\s]{9,24}$/.test(whatsapp) || normalizedWa.length < 9 || normalizedWa.length > 16) {
+    errors.whatsapp = 'Nomor WhatsApp aktif wajib diisi (contoh: 082326110578 atau +06282326110578).';
   }
 
   if (!input.password || input.password.length < 6 || input.password.length > 64) {
@@ -389,8 +431,8 @@ export function formatFonnteNotificationMessage(params: {
   regNumber?: string;
   statusLabel?: string;
 }): string {
-  const header = `*MTs NU NURUSSALAM KUDUS*\n_Gebog, Kudus, Jawa Tengah_\n\nAssalamu'alaikum Wr. Wb., Yth. *${params.recipientName}*,`;
-  const footer = `\n\nInformasi resmi: https://wa.me/6285700178277\nWassalamu'alaikum Wr. Wb.`;
+  const header = `*MTs NU NURUSSALAM KUDUS*\n_Jl. Raya Besito No. 47 A, Gebog, Kudus_\n\nAssalamu'alaikum Wr. Wb., Yth. *${params.recipientName}*,`;
+  const footer = `\n\nAdmin Resmi Madrasah: https://wa.me/6282326110578\nWassalamu'alaikum Wr. Wb.`;
 
   switch (params.type) {
     case 'registration':
@@ -403,3 +445,106 @@ export function formatFonnteNotificationMessage(params: {
       return `${header}\n\nPembaruan data akademik dan Rapor Digital peserta didik telah diterbitkan di Portal Akademik MTs NU NURUSSALAM KUDUS (${params.statusLabel || 'Semester Aktif'}).${footer}`;
   }
 }
+
+export type IslamicWaTemplateId =
+  | 'account_approved'
+  | 'account_verification'
+  | 'academic_progress'
+  | 'attendance_check'
+  | 'exam_reminder'
+  | 'spmb_info'
+  | 'teacher_coord'
+  | 'contact_admin';
+
+export interface IslamicWaTemplate {
+  id: IslamicWaTemplateId;
+  title: string;
+  category: 'Admin & Akun' | 'Guru & Akademik' | 'SPMB & Umum';
+  audience: string;
+  buildMessage: (params: {
+    recipientName: string;
+    studentName?: string;
+    senderName?: string;
+  }) => string;
+}
+
+export const ISLAMIC_WA_TEMPLATES: IslamicWaTemplate[] = [
+  {
+    id: 'account_approved',
+    title: 'Persetujuan Akun Portal',
+    category: 'Admin & Akun',
+    audience: 'Pengguna Baru (Guru / Siswa / Wali Murid)',
+    buildMessage: ({ recipientName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. Bapak/Ibu/Ananda *${recipientName}*,\nKami dari ${senderName || 'Admin MTs NU NURUSSALAM KUDUS'} menginformasikan bahwa pendaftaran akun Portal Anda telah disetujui dan aktif. Silakan masuk kembali menggunakan username terdaftar.\n\nJazakumullahu khairan katsiran.\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'account_verification',
+    title: 'Verifikasi Akun Baru (Pending)',
+    category: 'Admin & Akun',
+    audience: 'Pendaftar Akun Pending',
+    buildMessage: ({ recipientName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. *${recipientName}*,\nKami dari ${senderName || 'Admin MTs NU NURUSSALAM KUDUS'} bermaksud memverifikasi data pendaftaran akun Portal Anda agar segera dapat diaktifkan. Mohon konfirmasi kesesuaian nama lengkap dan peran/NISN terkait.\n\nTerima kasih atas perhatiannya.\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'academic_progress',
+    title: 'Laporan Perkembangan Belajar',
+    category: 'Guru & Akademik',
+    audience: 'Wali Murid / Orang Tua',
+    buildMessage: ({ recipientName, studentName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. *${recipientName}*${studentName ? ` (Wali dari *${studentName}*)` : ''},\nKami dari ${senderName || 'Dewan Guru MTs NU NURUSSALAM KUDUS'} bermaksud menyampaikan perkembangan belajar serta pembinaan akhlak Ananda di madrasah. Semoga Allah SWT senantiasa memudahkan ikhtiar pendidikan kita.\n\nMohon berkenan meluangkan waktu untuk berkoordinasi.\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'attendance_check',
+    title: 'Konfirmasi Kehadiran Siswa',
+    category: 'Guru & Akademik',
+    audience: 'Wali Murid / Siswa',
+    buildMessage: ({ recipientName, studentName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. *${recipientName}*${studentName ? ` (Wali dari *${studentName}*)` : ''},\nKami dari ${senderName || 'Guru/Wali Kelas MTs NU NURUSSALAM KUDUS'} mengonfirmasi kehadiran Ananda pada pembelajaran hari ini. Mohon berkenan memberi kabar apabila berhalangan hadir. Semoga senantiasa diberi kesehatan dan keberkahan.\n\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'exam_reminder',
+    title: 'Pengingat Tugas & Evaluasi',
+    category: 'Guru & Akademik',
+    audience: 'Siswa / Wali Murid',
+    buildMessage: ({ recipientName, studentName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. *${recipientName}*${studentName ? ` / Ananda *${studentName}*` : ''},\nMengingatkan penyelesaian tugas dan persiapan evaluasi belajar di MTs NU NURUSSALAM KUDUS. Semoga Allah SWT karuniakan ilmu yang bermanfaat dan kemudahan dalam belajar.\n\nSalam takzim,\n${senderName || 'Guru MTs NU NURUSSALAM KUDUS'}\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'spmb_info',
+    title: 'Informasi & Verifikasi SPMB',
+    category: 'SPMB & Umum',
+    audience: 'Calon Wali / Siswa Baru',
+    buildMessage: ({ recipientName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. Bapak/Ibu *${recipientName}*,\nTerima kasih atas kepercayaan mendaftar di *MTs NU NURUSSALAM KUDUS* (Jl. Raya Besito No. 47 A, Gebog, Kudus). Silakan melengkapi berkas atau memantau status SPMB TA 2027/2028 melalui portal resmi kami.\n\nJazakumullahu khairan.\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'teacher_coord',
+    title: 'Koordinasi Dewan Guru & Staf',
+    category: 'Guru & Akademik',
+    audience: 'Sesama Guru / Admin',
+    buildMessage: ({ recipientName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. *${recipientName}*,\nMohon izin berkoordinasi terkait agenda akademik dan kegiatan pembelajaran di MTs NU NURUSSALAM KUDUS. Mohon konfirmasinya apabila telah berkenan.\n\nJazakumullahu khairan,\n${senderName || 'Admin MTs NU NURUSSALAM KUDUS'}\nWassalamu'alaikum Wr. Wb.`,
+  },
+  {
+    id: 'contact_admin',
+    title: 'Sapaan ke Admin Madrasah',
+    category: 'SPMB & Umum',
+    audience: 'Menghubungi Admin (+06282326110578)',
+    buildMessage: ({ recipientName, senderName }) =>
+      `Assalamu'alaikum Wr. Wb.\n\nYth. ${recipientName || 'Admin MTs NU NURUSSALAM KUDUS'},\nPerkenalkan saya *${senderName || 'Pengguna Portal'}*, mohon izin menanyakan informasi layanan madrasah / persetujuan akun Portal MTs NU NURUSSALAM KUDUS.\n\nTerima kasih atas bantuannya.\nWassalamu'alaikum Wr. Wb.`,
+  },
+];
+
+export function formatIslamicWaTemplate(
+  templateId: IslamicWaTemplateId,
+  params: {
+    recipientName: string;
+    studentName?: string;
+    senderName?: string;
+  }
+): string {
+  const tpl =
+    ISLAMIC_WA_TEMPLATES.find((t) => t.id === templateId) || ISLAMIC_WA_TEMPLATES[0];
+  return tpl.buildMessage(params);
+}
+

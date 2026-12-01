@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  BookOpen,
   CheckCircle2,
   Clock,
+  Edit3,
   Eye,
   EyeOff,
   FileSpreadsheet,
@@ -17,6 +19,7 @@ import {
   Plus,
   Printer,
   Save,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -24,18 +27,26 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import { ManagedUserAccount, useSchool } from '../context/SchoolContext';
 import {
+  buildWhatsappChatUrl,
   calculateClassRankings,
   canManageAccountAndPassword,
   canRoleAccessModule,
+  formatIslamicWaTemplate,
   PortalModule,
   UserRole,
   validateAccountRegistration,
 } from '../utils/schoolLogic';
 import { ResilientImage } from './HomePage';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import {
+  WhatsappContactModal,
+  WhatsappContactTarget,
+} from '../components/WhatsappContactModal';
 
 const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; desc: string }> = {
   super_admin: {
@@ -117,15 +128,29 @@ export const PortalPage: React.FC = () => {
     updateSpmbStatus,
     convertApplicantToStudent,
     addStudent,
+    updateStudent,
+    deleteStudent,
     addTeacher,
+    updateTeacher,
+    deleteTeacher,
+    addClassRoom,
+    updateClassRoom,
+    deleteClassRoom,
     addSubject,
+    updateSubject,
+    deleteSubject,
     saveStudentGrade,
     sendFonnteNotification,
+    recordWhatsappContact,
   } = useSchool();
 
   const [activeModule, setActiveModule] = useState<PortalModule>('user_management');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // In-app WhatsApp composer modal target
+  const [waContactTarget, setWaContactTarget] =
+    useState<WhatsappContactTarget | null>(null);
 
   // Login & Register Account Panel states
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
@@ -137,6 +162,7 @@ export const PortalPage: React.FC = () => {
   const [regFullName, setRegFullName] = useState('');
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
+  const [regWhatsapp, setRegWhatsapp] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState<UserRole>('wali_murid');
   const [regLinkedNisn, setRegLinkedNisn] = useState(students[0]?.nisn || '0128391001');
@@ -146,6 +172,7 @@ export const PortalPage: React.FC = () => {
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
   const [editingAccount, setEditingAccount] = useState<ManagedUserAccount | null>(null);
   const [editPasswordInput, setEditPasswordInput] = useState('');
+  const [editWhatsappInput, setEditWhatsappInput] = useState('');
   const [editRoleInput, setEditRoleInput] = useState<UserRole>('guru');
   const [editLinkedNisnInput, setEditLinkedNisnInput] = useState('');
   const [accountFilterRole, setAccountFilterRole] = useState<string>('ALL');
@@ -195,13 +222,53 @@ export const PortalPage: React.FC = () => {
   const [mediaCaption, setMediaCaption] = useState('');
   const [mediaUrlInput, setMediaUrlInput] = useState(cms.gallery[0]?.url || '');
 
-  // Academic quick-add states
-  const [newStudentName, setNewStudentName] = useState('');
-  const [newStudentNisn, setNewStudentNisn] = useState('');
-  const [newTeacherName, setNewTeacherName] = useState('');
-  const [newTeacherSubject, setNewTeacherSubject] = useState('');
-  const [newSubjectName, setNewSubjectName] = useState('');
-  const [newSubjectCode, setNewSubjectCode] = useState('');
+  // Academic SIAKAD search, filter & menu modal states
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentClassFilter, setStudentClassFilter] = useState('ALL');
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [subjectSearch, setSubjectSearch] = useState('');
+  const [subjectCategoryFilter, setSubjectCategoryFilter] = useState('ALL');
+
+  const [studentMenuOpen, setStudentMenuOpen] = useState(false);
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [stuFullName, setStuFullName] = useState('');
+  const [stuNisn, setStuNisn] = useState('');
+  const [stuGender, setStuGender] = useState<'L' | 'P'>('L');
+  const [stuClassName, setStuClassName] = useState(classes[0]?.name || 'VII-A');
+  const [stuAcademicYear, setStuAcademicYear] = useState('2027/2028');
+  const [stuParentName, setStuParentName] = useState('');
+  const [stuWhatsapp, setStuWhatsapp] = useState('');
+  const [stuStatus, setStuStatus] = useState<'Aktif' | 'Alumni' | 'Mutasi'>('Aktif');
+
+  const [teacherMenuOpen, setTeacherMenuOpen] = useState(false);
+  const [editingTeacherId, setEditingTeacherId] = useState<string | null>(null);
+  const [tchNip, setTchNip] = useState('');
+  const [tchFullName, setTchFullName] = useState('');
+  const [tchSubject, setTchSubject] = useState('');
+  const [tchRoleTitle, setTchRoleTitle] = useState('Guru Mata Pelajaran');
+  const [tchPhone, setTchPhone] = useState('+06282326110578');
+
+  const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
+  const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
+  const [subjCode, setSubjCode] = useState('');
+  const [subjName, setSubjName] = useState('');
+  const [subjCategory, setSubjCategory] = useState<
+    'Keislaman' | 'Akademik Umum' | 'Teknologi & Bahasa' | 'Muatan Lokal'
+  >('Keislaman');
+  const [subjKkm, setSubjKkm] = useState(75);
+  const [subjCurriculumFormat, setSubjCurriculumFormat] = useState(
+    'Kurikulum Madrasah Terpadu (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)'
+  );
+
+  const [classMenuOpen, setClassMenuOpen] = useState(false);
+  const [editingClassId, setEditingClassId] = useState<string | null>(null);
+  const [clsName, setClsName] = useState('');
+  const [clsGradeLevel, setClsGradeLevel] = useState<'VII' | 'VIII' | 'IX'>('VII');
+  const [clsHomeroomTeacher, setClsHomeroomTeacher] = useState(
+    teachers[0]?.fullName || ''
+  );
+  const [clsAcademicYear, setClsAcademicYear] = useState('2027/2028');
+  const [clsScheduleSummary, setClsScheduleSummary] = useState('');
 
   // Grading input state
   const [gradeStudentNisn, setGradeStudentNisn] = useState(
@@ -216,7 +283,7 @@ export const PortalPage: React.FC = () => {
   const [scorePraktik, setScorePraktik] = useState(92);
 
   // Fonnte test state
-  const [fonnteTargetPhone, setFonnteTargetPhone] = useState('085700178277');
+  const [fonnteTargetPhone, setFonnteTargetPhone] = useState('082326110578');
   const [fonnteRecipient, setFonnteRecipient] = useState(
     'Wali Murid MTs NU NURUSSALAM KUDUS'
   );
@@ -277,6 +344,7 @@ export const PortalPage: React.FC = () => {
       fullName: regFullName,
       username: regUsername,
       email: regEmail,
+      whatsapp: regWhatsapp,
       password: regPassword,
       role: regRole,
       linkedNisn:
@@ -293,6 +361,7 @@ export const PortalPage: React.FC = () => {
       fullName: regFullName,
       username: regUsername,
       email: regEmail,
+      whatsapp: regWhatsapp,
       password: regPassword,
       role: regRole,
       linkedNisn:
@@ -304,6 +373,7 @@ export const PortalPage: React.FC = () => {
       setRegFullName('');
       setRegUsername('');
       setRegEmail('');
+      setRegWhatsapp('');
       setRegPassword('');
     } else {
       showError(res.message);
@@ -320,6 +390,7 @@ export const PortalPage: React.FC = () => {
   const openEditAccountModal = (acc: ManagedUserAccount) => {
     setEditingAccount(acc);
     setEditPasswordInput(acc.password);
+    setEditWhatsappInput(acc.whatsapp || '+06282326110578');
     setEditRoleInput(acc.role);
     setEditLinkedNisnInput(acc.linkedNisn || students[0]?.nisn || '0128391001');
   };
@@ -331,6 +402,7 @@ export const PortalPage: React.FC = () => {
     const res = updateUserAccountCredentials({
       accountId: editingAccount.id,
       newPassword: editPasswordInput,
+      newWhatsapp: editWhatsappInput,
       newRole: editRoleInput,
       newLinkedNisn:
         editRoleInput === 'siswa' || editRoleInput === 'wali_murid'
@@ -463,7 +535,8 @@ export const PortalPage: React.FC = () => {
     const lines = [
       '====================================================================',
       'LAPORAN CAPAIAN HASIL BELAJAR (E-RAPOR DIGITAL)',
-      'MTs NU NURUSSALAM KUDUS — Kec. Gebog, Kab. Kudus, Jawa Tengah',
+      'MTs NU NURUSSALAM KUDUS (NPSN: 20364157 · Akreditasi A)',
+      'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
       '====================================================================',
       `Nama Siswa      : ${verifiedStudent.fullName}`,
       `NISN            : ${verifiedStudent.nisn}`,
@@ -865,6 +938,25 @@ export const PortalPage: React.FC = () => {
                     </div>
 
                     <div>
+                      <label
+                        htmlFor="reg-whatsapp"
+                        className="flex items-center gap-1.5 text-xs font-bold text-[#102B3F] mb-1"
+                      >
+                        <WhatsAppIcon className="w-3.5 h-3.5 text-[#16A34A]" />
+                        <span>No. WhatsApp Aktif (Wajib) *</span>
+                      </label>
+                      <input
+                        id="reg-whatsapp"
+                        type="tel"
+                        required
+                        value={regWhatsapp}
+                        onChange={(e) => setRegWhatsapp(e.target.value)}
+                        placeholder="Contoh: 082326110578"
+                        className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+
+                    <div>
                       <div className="flex items-center justify-between mb-1">
                         <label
                           htmlFor="reg-password"
@@ -943,6 +1035,7 @@ export const PortalPage: React.FC = () => {
                         setRegFullName('Bpk. H. Lukman Hakim (Wali Nabila)');
                         setRegUsername('wali.nabila');
                         setRegEmail('lukman@wali.mtsnurussalam.sch.id');
+                        setRegWhatsapp('082326110578');
                         setRegPassword('WaliNabila27');
                         setRegRole('wali_murid');
                         setRegLinkedNisn('0128391004');
@@ -962,6 +1055,31 @@ export const PortalPage: React.FC = () => {
                   </div>
                 </form>
               )}
+
+              {/* Bantuan Verifikasi & Kontak Resmi WhatsApp Admin */}
+              <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <p className="text-slate-600">
+                  Butuh percepatan persetujuan akun atau bantuan akses Portal? Hubungi WhatsApp Resmi Admin Madrasah:{' '}
+                  <strong className="font-mono-tabular text-[#102B3F]">
+                    {cms.topBar.whatsappDisplay}
+                  </strong>
+                </p>
+                <a
+                  href={buildWhatsappChatUrl(
+                    cms.topBar.whatsappDisplay,
+                    formatIslamicWaTemplate('contact_admin', {
+                      recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+                      senderName: regFullName || loginIdentifier || 'Calon Pengguna Portal',
+                    })
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-xl shrink-0 transition-colors"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>Hubungi Admin ({cms.topBar.whatsappDisplay})</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -1025,6 +1143,7 @@ export const PortalPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   logoutPortalAccount();
+                  setAuthTab('login');
                   showToast('Anda telah keluar dari sesi Portal MTs NU NURUSSALAM KUDUS.');
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl cursor-pointer transition-colors"
@@ -1089,10 +1208,17 @@ export const PortalPage: React.FC = () => {
                 </strong>
               </div>
               <div>
+                <span className="text-slate-500 block">No. WhatsApp Aktif</span>
+                <strong className="font-mono-tabular text-[#16A34A] inline-flex items-center gap-1">
+                  <WhatsAppIcon className="w-3.5 h-3.5" />
+                  <span>{loggedInAccount.whatsapp}</span>
+                </strong>
+              </div>
+              <div>
                 <span className="text-slate-500 block">Hak Akses Diajukan</span>
                 <strong className="text-[#087A48]">{currentRoleInfo.label}</strong>
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <span className="text-slate-500 block">Tanggal Pendaftaran</span>
                 <strong className="font-mono-tabular text-[#102B3F]">
                   {loggedInAccount.createdAt}
@@ -1101,9 +1227,27 @@ export const PortalPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <a
+                href={buildWhatsappChatUrl(
+                  cms.topBar.whatsappDisplay,
+                  formatIslamicWaTemplate('contact_admin', {
+                    recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+                    senderName: `${loggedInAccount.fullName} (${loggedInAccount.username})`,
+                  })
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-xl transition-colors"
+              >
+                <WhatsAppIcon className="w-4 h-4 text-white" />
+                <span>Konfirmasi ke WA Admin ({cms.topBar.whatsappDisplay})</span>
+              </a>
               <button
                 type="button"
-                onClick={logoutPortalAccount}
+                onClick={() => {
+                  logoutPortalAccount();
+                  setAuthTab('login');
+                }}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-xl cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -1205,7 +1349,9 @@ export const PortalPage: React.FC = () => {
                             <thead>
                               <tr className="border-b border-slate-200 text-slate-500">
                                 <th className="py-2.5 px-3 font-bold">Nama Lengkap</th>
-                                <th className="py-2.5 px-3 font-bold">Username &amp; Email</th>
+                                <th className="py-2.5 px-3 font-bold">
+                                  Username, Email &amp; WhatsApp
+                                </th>
                                 <th className="py-2.5 px-3 font-bold">Role Diajukan</th>
                                 <th className="py-2.5 px-3 font-bold">Password</th>
                                 <th className="py-2.5 px-3 font-bold text-right">
@@ -1229,6 +1375,10 @@ export const PortalPage: React.FC = () => {
                                       {acc.username}
                                     </div>
                                     <div className="text-slate-500">{acc.email}</div>
+                                    <div className="font-mono-tabular text-[11px] font-bold text-[#16A34A] flex items-center gap-1 mt-0.5">
+                                      <WhatsAppIcon className="w-3 h-3 shrink-0" />
+                                      <span>{acc.whatsapp}</span>
+                                    </div>
                                   </td>
                                   <td className="py-3 px-3 font-bold text-[#102B3F]">
                                     {ROLE_DESCRIPTIONS[acc.role].label}
@@ -1260,6 +1410,23 @@ export const PortalPage: React.FC = () => {
                                     </div>
                                   </td>
                                   <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setWaContactTarget({
+                                          recipientName: acc.fullName,
+                                          recipientRoleLabel:
+                                            ROLE_DESCRIPTIONS[acc.role].label,
+                                          phone: acc.whatsapp,
+                                          defaultTemplateId: 'account_verification',
+                                        })
+                                      }
+                                      aria-label={`Hubungi WhatsApp ${acc.fullName}`}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white font-bold cursor-pointer"
+                                    >
+                                      <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
+                                      <span>Chat WA</span>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -1353,6 +1520,7 @@ export const PortalPage: React.FC = () => {
                               fullName: regFullName,
                               username: regUsername,
                               email: regEmail,
+                              whatsapp: regWhatsapp,
                               password: regPassword,
                               role: regRole,
                               linkedNisn:
@@ -1371,6 +1539,7 @@ export const PortalPage: React.FC = () => {
                               fullName: regFullName,
                               username: regUsername,
                               email: regEmail,
+                              whatsapp: regWhatsapp,
                               password: regPassword,
                               role: regRole,
                               linkedNisn:
@@ -1383,6 +1552,7 @@ export const PortalPage: React.FC = () => {
                               setRegFullName('');
                               setRegUsername('');
                               setRegEmail('');
+                              setRegWhatsapp('');
                               setRegPassword('');
                               setShowAdminAddAccountForm(false);
                             } else {
@@ -1401,6 +1571,7 @@ export const PortalPage: React.FC = () => {
                                 setRegFullName('Bpk. Hendra Wijaya (Wali Rizky)');
                                 setRegUsername('wali.rizky');
                                 setRegEmail('hendra@wali.mtsnurussalam.sch.id');
+                                setRegWhatsapp('082326110578');
                                 setRegPassword('WaliRizky2027');
                                 setRegRole('wali_murid');
                                 setRegLinkedNisn('0128391005');
@@ -1431,6 +1602,14 @@ export const PortalPage: React.FC = () => {
                               onChange={(e) => setRegEmail(e.target.value)}
                               placeholder="Email *"
                               className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                            />
+                            <input
+                              type="tel"
+                              required
+                              value={regWhatsapp}
+                              onChange={(e) => setRegWhatsapp(e.target.value)}
+                              placeholder="No. WhatsApp Aktif (Wajib) *"
+                              className="px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
                             />
                             <input
                               type="text"
@@ -1491,7 +1670,7 @@ export const PortalPage: React.FC = () => {
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="text-xs font-extrabold text-[#087A48]">
-                                EDIT PASSWORD &amp; HAK AKSES AKUN
+                                EDIT PASSWORD, WHATSAPP &amp; HAK AKSES AKUN
                               </p>
                               <h3 className="text-sm font-extrabold text-[#102B3F]">
                                 {editingAccount.fullName} (Username:{' '}
@@ -1510,13 +1689,13 @@ export const PortalPage: React.FC = () => {
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                             <div>
                               <label
                                 htmlFor="edit-acc-password"
                                 className="block text-xs font-bold text-[#102B3F] mb-1"
                               >
-                                Password Akun (Dapat Dilihat &amp; Diedit) *
+                                Password Akun *
                               </label>
                               <input
                                 id="edit-acc-password"
@@ -1524,6 +1703,23 @@ export const PortalPage: React.FC = () => {
                                 required
                                 value={editPasswordInput}
                                 onChange={(e) => setEditPasswordInput(e.target.value)}
+                                className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
+                              />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="edit-acc-whatsapp"
+                                className="block text-xs font-bold text-[#102B3F] mb-1"
+                              >
+                                No. WhatsApp Aktif
+                              </label>
+                              <input
+                                id="edit-acc-whatsapp"
+                                type="tel"
+                                required
+                                value={editWhatsappInput}
+                                onChange={(e) => setEditWhatsappInput(e.target.value)}
                                 className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
                               />
                             </div>
@@ -1600,7 +1796,9 @@ export const PortalPage: React.FC = () => {
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
                             <tr className="border-b border-slate-200 text-slate-500">
-                              <th className="py-3 px-3 font-bold">Nama Pengguna</th>
+                              <th className="py-3 px-3 font-bold">
+                                Nama Pengguna &amp; WhatsApp
+                              </th>
                               <th className="py-3 px-3 font-bold">Username</th>
                               <th className="py-3 px-3 font-bold">Role / Hak Akses</th>
                               <th className="py-3 px-3 font-bold">
@@ -1629,6 +1827,10 @@ export const PortalPage: React.FC = () => {
                                     <div className="text-[11px] text-slate-500">
                                       {acc.email}
                                       {acc.linkedNisn ? ` · NISN: ${acc.linkedNisn}` : ''}
+                                    </div>
+                                    <div className="font-mono-tabular text-[11px] font-bold text-[#16A34A] flex items-center gap-1 mt-0.5">
+                                      <WhatsAppIcon className="w-3 h-3 shrink-0" />
+                                      <span>{acc.whatsapp}</span>
                                     </div>
                                   </td>
                                   <td className="py-3 px-3 font-mono-tabular font-bold text-[#087A48]">
@@ -1678,6 +1880,26 @@ export const PortalPage: React.FC = () => {
                                     </span>
                                   </td>
                                   <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setWaContactTarget({
+                                          recipientName: acc.fullName,
+                                          recipientRoleLabel:
+                                            ROLE_DESCRIPTIONS[acc.role].label,
+                                          phone: acc.whatsapp,
+                                          defaultTemplateId:
+                                            acc.approvalStatus === 'approved'
+                                              ? 'account_approved'
+                                              : 'account_verification',
+                                        })
+                                      }
+                                      aria-label={`Hubungi WhatsApp ${acc.fullName}`}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white font-bold cursor-pointer"
+                                    >
+                                      <WhatsAppIcon className="w-3 h-3 text-white" />
+                                      <span>Chat WA</span>
+                                    </button>
                                     {canManage && (
                                       <>
                                         <button
@@ -2373,8 +2595,9 @@ export const PortalPage: React.FC = () => {
                               </td>
                               <td className="py-3 px-3">
                                 <div>{app.previousSchool}</div>
-                                <div className="font-mono-tabular text-slate-500">
-                                  WA: {app.whatsapp}
+                                <div className="font-mono-tabular text-[#16A34A] font-bold flex items-center gap-1 mt-0.5">
+                                  <WhatsAppIcon className="w-3 h-3 shrink-0" />
+                                  <span>{app.whatsapp}</span>
                                 </div>
                               </td>
                               <td className="py-3 px-3 uppercase font-semibold">
@@ -2384,6 +2607,23 @@ export const PortalPage: React.FC = () => {
                                 {app.selectionStatus.replace(/_/g, ' ')}
                               </td>
                               <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWaContactTarget({
+                                      recipientName: app.parentName || app.fullName,
+                                      recipientRoleLabel: 'Calon Wali / Siswa SPMB',
+                                      phone: app.whatsapp,
+                                      studentName: app.fullName,
+                                      defaultTemplateId: 'spmb_info',
+                                    })
+                                  }
+                                  aria-label={`Chat WhatsApp ${app.fullName}`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#16A34A] text-white font-bold hover:bg-[#15803D] cursor-pointer"
+                                >
+                                  <WhatsAppIcon className="w-3 h-3 text-white" />
+                                  <span>Chat WA</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -2433,258 +2673,1520 @@ export const PortalPage: React.FC = () => {
                   activeRole,
                   'academic_admin',
                   activeApprovalStatus
-                ) && (
-                  <div className="space-y-6">
-                    {/* Students & Teachers Management */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {/* Data Siswa Aktif */}
-                      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-sm font-extrabold text-[#102B3F] flex items-center gap-2">
-                            <Users className="w-4 h-4 text-[#087A48]" />
-                            <span>Database Siswa Aktif ({students.length})</span>
-                          </h3>
-                          <span className="text-xs font-mono-tabular text-slate-500">
-                            TA 2027/2028
-                          </span>
+                ) && (() => {
+                  const openAddStudentMenu = () => {
+                    setEditingStudentId(null);
+                    setStuFullName('');
+                    setStuNisn('');
+                    setStuGender('L');
+                    setStuClassName(classes[0]?.name || 'VII-A');
+                    setStuAcademicYear('2027/2028');
+                    setStuParentName('');
+                    setStuWhatsapp('082326110578');
+                    setStuStatus('Aktif');
+                    setStudentMenuOpen(true);
+                  };
+
+                  const openEditStudentMenu = (stu: (typeof students)[number]) => {
+                    setEditingStudentId(stu.id);
+                    setStuFullName(stu.fullName);
+                    setStuNisn(stu.nisn);
+                    setStuGender(stu.gender);
+                    setStuClassName(stu.className);
+                    setStuAcademicYear(stu.academicYear);
+                    setStuParentName(stu.parentName);
+                    setStuWhatsapp(stu.whatsapp);
+                    setStuStatus(stu.status);
+                    setStudentMenuOpen(true);
+                  };
+
+                  const openAddTeacherMenu = () => {
+                    setEditingTeacherId(null);
+                    setTchNip('');
+                    setTchFullName('');
+                    setTchSubject('');
+                    setTchRoleTitle('Guru Mata Pelajaran');
+                    setTchPhone('+06282326110578');
+                    setTeacherMenuOpen(true);
+                  };
+
+                  const openEditTeacherMenu = (tch: (typeof teachers)[number]) => {
+                    setEditingTeacherId(tch.id);
+                    setTchNip(tch.nip);
+                    setTchFullName(tch.fullName);
+                    setTchSubject(tch.subjectSpecialty);
+                    setTchRoleTitle(tch.roleTitle);
+                    setTchPhone(tch.phone);
+                    setTeacherMenuOpen(true);
+                  };
+
+                  const openAddSubjectMenu = () => {
+                    setEditingSubjectId(null);
+                    setSubjCode('');
+                    setSubjName('');
+                    setSubjCategory('Keislaman');
+                    setSubjKkm(75);
+                    setSubjCurriculumFormat(
+                      'Kurikulum Madrasah Terpadu (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)'
+                    );
+                    setSubjectMenuOpen(true);
+                  };
+
+                  const openEditSubjectMenu = (sub: (typeof subjects)[number]) => {
+                    setEditingSubjectId(sub.id);
+                    setSubjCode(sub.code);
+                    setSubjName(sub.name);
+                    setSubjCategory(sub.category);
+                    setSubjKkm(sub.kkm);
+                    setSubjCurriculumFormat(sub.curriculumFormat);
+                    setSubjectMenuOpen(true);
+                  };
+
+                  const openAddClassMenu = () => {
+                    setEditingClassId(null);
+                    setClsName('');
+                    setClsGradeLevel('VII');
+                    setClsHomeroomTeacher(teachers[0]?.fullName || '');
+                    setClsAcademicYear('2027/2028');
+                    setClsScheduleSummary(
+                      'Senin–Sabtu (07.00–13.45 WIB) · Tadarus Pagi & Pembelajaran Terpadu'
+                    );
+                    setClassMenuOpen(true);
+                  };
+
+                  const openEditClassMenu = (cls: (typeof classes)[number]) => {
+                    setEditingClassId(cls.id);
+                    setClsName(cls.name);
+                    setClsGradeLevel(cls.gradeLevel);
+                    setClsHomeroomTeacher(cls.homeroomTeacher);
+                    setClsAcademicYear(cls.academicYear);
+                    setClsScheduleSummary(cls.scheduleSummary);
+                    setClassMenuOpen(true);
+                  };
+
+                  const filteredStudents = students.filter((s) => {
+                    const matchClass =
+                      studentClassFilter === 'ALL' ||
+                      s.className === studentClassFilter;
+                    const q = studentSearch.trim().toLowerCase();
+                    const matchQuery =
+                      !q ||
+                      s.fullName.toLowerCase().includes(q) ||
+                      s.nisn.toLowerCase().includes(q) ||
+                      s.parentName.toLowerCase().includes(q);
+                    return matchClass && matchQuery;
+                  });
+
+                  const filteredTeachers = teachers.filter((t) => {
+                    const q = teacherSearch.trim().toLowerCase();
+                    return (
+                      !q ||
+                      t.fullName.toLowerCase().includes(q) ||
+                      t.subjectSpecialty.toLowerCase().includes(q) ||
+                      t.nip.toLowerCase().includes(q)
+                    );
+                  });
+
+                  const filteredSubjects = subjects.filter((sub) => {
+                    const matchCat =
+                      subjectCategoryFilter === 'ALL' ||
+                      sub.category === subjectCategoryFilter;
+                    const q = subjectSearch.trim().toLowerCase();
+                    const matchQuery =
+                      !q ||
+                      sub.code.toLowerCase().includes(q) ||
+                      sub.name.toLowerCase().includes(q);
+                    return matchCat && matchQuery;
+                  });
+
+                  return (
+                    <div className="space-y-6">
+                      {/* SIAKAD Top Action Menu Bar */}
+                      <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div>
+                          <p className="text-[11px] font-extrabold text-[#087A48] uppercase tracking-wider">
+                            SISTEM INFORMASI AKADEMIK (SIAKAD) · TA 2027/2028
+                          </p>
+                          <h2 className="text-base font-extrabold text-[#102B3F]">
+                            Pusat Data Siswa, Tenaga Pendidik, Mata Pelajaran &amp; Jadwal Kelas
+                          </h2>
+                          <p className="text-xs text-slate-500">
+                            Klik tombol menu aksi di bawah untuk menambahkan, mengedit, atau mengelola data akademik madrasah.
+                          </p>
                         </div>
 
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            if (!newStudentName.trim() || !newStudentNisn.trim()) {
-                              showError('Mohon isi Nama Siswa dan NISN terlebih dahulu.');
-                              return;
-                            }
-                            await addStudent({
-                              fullName: newStudentName.trim(),
-                              nisn: newStudentNisn.trim(),
-                              gender: 'L',
-                              className: 'VII-A',
-                              academicYear: '2027/2028',
-                              parentName: 'Wali Murid Terdaftar',
-                              whatsapp: '085700178277',
-                              status: 'Aktif',
-                            });
-                            setNewStudentName('');
-                            setNewStudentNisn('');
-                            showToast('Data siswa aktif baru berhasil ditambahkan.');
-                          }}
-                          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
-                        >
-                          <input
-                            type="text"
-                            aria-label="Nama Siswa Baru"
-                            value={newStudentName}
-                            onChange={(e) => setNewStudentName(e.target.value)}
-                            placeholder="Nama Siswa..."
-                            className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <input
-                            type="text"
-                            aria-label="NISN Siswa Baru"
-                            value={newStudentNisn}
-                            onChange={(e) => setNewStudentNisn(e.target.value)}
-                            placeholder="NISN..."
-                            className="px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
-                          />
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
-                            type="submit"
-                            className="px-3 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                            type="button"
+                            onClick={openAddStudentMenu}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-xl cursor-pointer transition-colors"
                           >
-                            + Tambah Siswa
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Siswa</span>
                           </button>
-                        </form>
+                          <button
+                            type="button"
+                            onClick={openAddTeacherMenu}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#102B3F] hover:bg-slate-800 rounded-xl cursor-pointer transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Guru</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={openAddSubjectMenu}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#b8933e] rounded-xl cursor-pointer transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Mata Pelajaran</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={openAddClassMenu}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-emerald-50 border border-[#087A48]/30 rounded-xl cursor-pointer transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Kelas &amp; Jadwal</span>
+                          </button>
+                        </div>
+                      </div>
 
-                        <div className="space-y-2 max-h-56 overflow-y-auto">
-                          {students.map((s) => (
-                            <div
-                              key={s.id}
-                              className="p-3 rounded-xl bg-[#F5F7F5] border border-slate-200 flex items-center justify-between text-xs"
+                      {/* Students & Teachers Management */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Data Siswa Aktif */}
+                        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-extrabold text-[#102B3F] flex items-center gap-2">
+                              <Users className="w-4 h-4 text-[#087A48]" />
+                              <span>Database Siswa Aktif ({students.length})</span>
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={openAddStudentMenu}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer shrink-0"
                             >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Tambah Siswa</span>
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div className="sm:col-span-2 relative">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="text"
+                                aria-label="Cari Nama atau NISN Siswa"
+                                value={studentSearch}
+                                onChange={(e) => setStudentSearch(e.target.value)}
+                                placeholder="Cari nama, NISN, atau wali..."
+                                className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-[#F5F7F5] focus:bg-white focus:outline-none focus:border-[#087A48]"
+                              />
+                            </div>
+                            <select
+                              aria-label="Filter Kelas Siswa"
+                              value={studentClassFilter}
+                              onChange={(e) => setStudentClassFilter(e.target.value)}
+                              className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                            >
+                              <option value="ALL">Semua Kelas</option>
+                              {classes.map((c) => (
+                                <option key={c.id} value={c.name}>
+                                  Kelas {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                            {filteredStudents.length === 0 ? (
+                              <div className="p-4 rounded-xl bg-[#F5F7F5] border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                                Tidak ada data siswa sesuai pencarian.
+                              </div>
+                            ) : (
+                              filteredStudents.map((s) => (
+                                <div
+                                  key={s.id}
+                                  className="p-3 rounded-xl bg-[#F5F7F5] border border-slate-200 flex items-start justify-between gap-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-bold text-[#102B3F]">
+                                        {s.fullName}
+                                      </span>
+                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-[#087A48]">
+                                        {s.status}
+                                      </span>
+                                    </div>
+                                    <div className="font-mono-tabular text-[11px] text-slate-600 mt-0.5">
+                                      NISN: {s.nisn} · {s.gender === 'L' ? 'Putra' : 'Putri'} · Kelas{' '}
+                                      {s.className}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 flex items-center gap-1 flex-wrap">
+                                      <span>Wali: {s.parentName}</span>
+                                      <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold text-[#16A34A]">
+                                        (<WhatsAppIcon className="w-3 h-3" />
+                                        {s.whatsapp})
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setWaContactTarget({
+                                          recipientName: s.parentName,
+                                          recipientRoleLabel: `Wali Murid Kelas ${s.className}`,
+                                          phone: s.whatsapp,
+                                          studentName: s.fullName,
+                                          defaultTemplateId: 'academic_progress',
+                                        })
+                                      }
+                                      aria-label={`Hubungi WhatsApp wali ${s.fullName}`}
+                                      title="Hubungi Wali Murid via WhatsApp"
+                                      className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
+                                    >
+                                      <WhatsAppIcon className="w-3 h-3 text-white" />
+                                      <span>WA Wali</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditStudentMenu(s)}
+                                      aria-label={`Edit siswa ${s.fullName}`}
+                                      title="Edit Data Siswa"
+                                      className="p-1.5 text-[#102B3F] bg-white border border-slate-200 hover:border-[#087A48] hover:text-[#087A48] rounded-lg cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    {canRoleAccessModule(
+                                      activeRole,
+                                      'grading',
+                                      activeApprovalStatus
+                                    ) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setGradeStudentNisn(s.nisn);
+                                          setActiveModule('grading');
+                                          showToast(
+                                            `Membuka Input Nilai E-Rapor untuk ${s.fullName}.`
+                                          );
+                                        }}
+                                        aria-label={`Input nilai ${s.fullName}`}
+                                        title="Input Nilai E-Rapor"
+                                        className="px-2 py-1.5 text-[11px] font-bold text-[#087A48] bg-white border border-[#087A48]/30 hover:bg-[#087A48] hover:text-white rounded-lg cursor-pointer"
+                                      >
+                                        Nilai
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await deleteStudent(s.id);
+                                        showToast(
+                                          `Data siswa "${s.fullName}" berhasil dihapus dari SIAKAD.`
+                                        );
+                                      }}
+                                      aria-label={`Hapus siswa ${s.fullName}`}
+                                      title="Hapus Data Siswa"
+                                      className="p-1.5 text-red-600 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 rounded-lg cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Data Guru */}
+                        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-extrabold text-[#102B3F] flex items-center gap-2">
+                              <GraduationCap className="w-4 h-4 text-[#087A48]" />
+                              <span>Database Tenaga Pendidik ({teachers.length})</span>
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={openAddTeacherMenu}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer shrink-0"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Tambah Guru</span>
+                            </button>
+                          </div>
+
+                          <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              aria-label="Cari Nama Guru atau Mapel"
+                              value={teacherSearch}
+                              onChange={(e) => setTeacherSearch(e.target.value)}
+                              placeholder="Cari nama guru, NIP, atau mapel ampuan..."
+                              className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-[#F5F7F5] focus:bg-white focus:outline-none focus:border-[#087A48]"
+                            />
+                          </div>
+
+                          <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                            {filteredTeachers.length === 0 ? (
+                              <div className="p-4 rounded-xl bg-[#F5F7F5] border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                                Tidak ada data tenaga pendidik sesuai pencarian.
+                              </div>
+                            ) : (
+                              filteredTeachers.map((t) => (
+                                <div
+                                  key={t.id}
+                                  className="p-3 rounded-xl bg-[#F5F7F5] border border-slate-200 flex items-start justify-between gap-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-[#102B3F]">
+                                      {t.fullName}
+                                    </div>
+                                    <div className="text-slate-600 mt-0.5">
+                                      {t.subjectSpecialty} · {t.roleTitle}
+                                    </div>
+                                    <div className="font-mono-tabular text-[11px] text-slate-500 flex items-center gap-1 flex-wrap">
+                                      <span>NIP/NUPTK: {t.nip} ·</span>
+                                      <span className="inline-flex items-center gap-1 font-semibold text-[#16A34A]">
+                                        <WhatsAppIcon className="w-3 h-3" />
+                                        {t.phone}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setWaContactTarget({
+                                          recipientName: t.fullName,
+                                          recipientRoleLabel: t.roleTitle,
+                                          phone: t.phone,
+                                          defaultTemplateId: 'teacher_coord',
+                                        })
+                                      }
+                                      aria-label={`Hubungi WhatsApp guru ${t.fullName}`}
+                                      title="Hubungi Guru via WhatsApp"
+                                      className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
+                                    >
+                                      <WhatsAppIcon className="w-3 h-3 text-white" />
+                                      <span>WA Guru</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditTeacherMenu(t)}
+                                      aria-label={`Edit guru ${t.fullName}`}
+                                      title="Edit Data Guru"
+                                      className="p-1.5 text-[#102B3F] bg-white border border-slate-200 hover:border-[#087A48] hover:text-[#087A48] rounded-lg cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await deleteTeacher(t.id);
+                                        showToast(
+                                          `Data guru "${t.fullName}" berhasil dihapus dari SIAKAD.`
+                                        );
+                                      }}
+                                      aria-label={`Hapus guru ${t.fullName}`}
+                                      title="Hapus Data Guru"
+                                      className="p-1.5 text-red-600 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 rounded-lg cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Flexible Curriculum, Subjects & Class Schedules */}
+                      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <h3 className="text-sm font-extrabold text-[#102B3F] flex items-center gap-2">
+                              <BookOpen className="w-4 h-4 text-[#087A48]" />
+                              <span>
+                                Kurikulum Fleksibel, Mata Pelajaran ({subjects.length}) &amp; Jadwal Kelas ({classes.length})
+                              </span>
+                            </h3>
+                            <p className="text-xs text-slate-500">
+                              Kelola daftar mata pelajaran, KKM, format bobot penilaian, serta rombongan belajar dan wali kelas.
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={openAddSubjectMenu}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Tambah Mata Pelajaran</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={openAddClassMenu}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Tambah Kelas</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="sm:col-span-2 relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              aria-label="Cari Kode atau Nama Mata Pelajaran"
+                              value={subjectSearch}
+                              onChange={(e) => setSubjectSearch(e.target.value)}
+                              placeholder="Cari kode mapel atau nama mata pelajaran..."
+                              className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-[#F5F7F5] focus:bg-white focus:outline-none focus:border-[#087A48]"
+                            />
+                          </div>
+                          <select
+                            aria-label="Filter Kategori Mata Pelajaran"
+                            value={subjectCategoryFilter}
+                            onChange={(e) => setSubjectCategoryFilter(e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                          >
+                            <option value="ALL">Semua Kategori Mapel</option>
+                            <option value="Keislaman">Keislaman</option>
+                            <option value="Akademik Umum">Akademik Umum</option>
+                            <option value="Teknologi & Bahasa">Teknologi &amp; Bahasa</option>
+                            <option value="Muatan Lokal">Muatan Lokal</option>
+                          </select>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {filteredSubjects.map((sub) => (
+                            <div
+                              key={sub.id}
+                              className="p-4 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs space-y-2 flex flex-col justify-between"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono-tabular font-bold text-[#087A48]">
+                                      {sub.code}
+                                    </span>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-[#102B3F]">
+                                      {sub.category}
+                                    </span>
+                                  </div>
+                                  <span className="font-mono-tabular font-bold text-[#102B3F]">
+                                    KKM: {sub.kkm}
+                                  </span>
+                                </div>
+                                <div className="font-bold text-sm text-[#102B3F]">
+                                  {sub.name}
+                                </div>
+                                <div className="text-[11px] text-slate-600">
+                                  {sub.curriculumFormat}
+                                </div>
+                              </div>
+
+                              <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                                {canRoleAccessModule(
+                                  activeRole,
+                                  'grading',
+                                  activeApprovalStatus
+                                ) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setGradeSubjectCode(sub.code);
+                                      setActiveModule('grading');
+                                      showToast(
+                                        `Membuka Input Nilai E-Rapor untuk mapel ${sub.name}.`
+                                      );
+                                    }}
+                                    className="px-2.5 py-1 text-[11px] font-bold text-[#087A48] bg-white border border-[#087A48]/30 hover:bg-[#087A48] hover:text-white rounded-md cursor-pointer"
+                                  >
+                                    Input Nilai Mapel
+                                  </button>
+                                ) : (
+                                  <span />
+                                )}
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditSubjectMenu(sub)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 hover:border-[#087A48] rounded-md cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await deleteSubject(sub.id);
+                                      showToast(
+                                        `Mata pelajaran "${sub.name}" berhasil dihapus.`
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-md cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    <span>Hapus</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Rombongan Belajar & Jadwal Kelas */}
+                        <div className="pt-4 border-t border-slate-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-extrabold text-[#102B3F] uppercase tracking-wider">
+                              Daftar Rombongan Belajar &amp; Jadwal Kelas ({classes.length})
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={openAddClassMenu}
+                              className="text-xs font-bold text-[#087A48] hover:underline cursor-pointer"
+                            >
+                              + Tambah Rombel Baru
+                            </button>
+                          </div>
+
+                          <div className="space-y-2">
+                            {classes.map((c) => (
+                              <div
+                                key={c.id}
+                                className="p-3.5 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="font-bold text-[#102B3F]">
+                                    Kelas {c.name} (Tingkat {c.gradeLevel}) · TA {c.academicYear}
+                                  </div>
+                                  <div className="text-slate-600">
+                                    Wali Kelas: <strong>{c.homeroomTeacher}</strong>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    Jadwal: {c.scheduleSummary}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditClassMenu(c)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 hover:border-[#087A48] rounded-lg cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Edit Jadwal</span>
+                                  </button>
+                                  {classes.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await deleteClassRoom(c.id);
+                                        showToast(
+                                          `Rombongan belajar Kelas ${c.name} berhasil dihapus.`
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>Hapus</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* MODAL MENU 1: TAMBAH / EDIT SISWA */}
+                      {studentMenuOpen && (
+                        <div
+                          role="dialog"
+                          aria-modal="true"
+                          aria-label="Menu Data Siswa SIAKAD"
+                          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+                        >
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!stuFullName.trim() || !stuNisn.trim()) {
+                                showError('Nama Lengkap Siswa dan NISN wajib diisi.');
+                                return;
+                              }
+                              const payload = {
+                                fullName: stuFullName.trim(),
+                                nisn: stuNisn.trim(),
+                                gender: stuGender,
+                                className: stuClassName || 'VII-A',
+                                academicYear: stuAcademicYear.trim() || '2027/2028',
+                                parentName: stuParentName.trim() || 'Wali Murid Terdaftar',
+                                whatsapp: stuWhatsapp.trim() || '082326110578',
+                                status: stuStatus,
+                              };
+                              if (editingStudentId) {
+                                await updateStudent(editingStudentId, payload);
+                                showToast(
+                                  `Data siswa "${payload.fullName}" berhasil diperbarui.`
+                                );
+                              } else {
+                                await addStudent(payload);
+                                showToast(
+                                  `Siswa baru "${payload.fullName}" berhasil ditambahkan ke Kelas ${payload.className}.`
+                                );
+                              }
+                              setStudentMenuOpen(false);
+                            }}
+                            className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto"
+                          >
+                            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200">
                               <div>
-                                <div className="font-bold text-[#102B3F]">
-                                  {s.fullName}
-                                </div>
-                                <div className="font-mono-tabular text-slate-500">
-                                  NISN: {s.nisn} · Kelas {s.className} · Wali:{' '}
-                                  {s.parentName}
-                                </div>
+                                <p className="text-[11px] font-extrabold text-[#087A48] uppercase">
+                                  MENU SIAKAD · DATABASE PESERTA DIDIK
+                                </p>
+                                <h3 className="text-lg font-extrabold text-[#102B3F]">
+                                  {editingStudentId
+                                    ? 'Edit Data Siswa Aktif'
+                                    : 'Tambah Siswa Aktif Baru'}
+                                </h3>
                               </div>
-                              <span className="font-bold text-[#087A48]">{s.status}</span>
+                              <button
+                                type="button"
+                                onClick={() => setStudentMenuOpen(false)}
+                                aria-label="Tutup Menu Siswa"
+                                className="p-1.5 text-slate-500 hover:text-slate-800 bg-[#F5F7F5] rounded-lg cursor-pointer"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
                             </div>
-                          ))}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-stu-name"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nama Lengkap Siswa *
+                                </label>
+                                <input
+                                  id="siakad-stu-name"
+                                  type="text"
+                                  required
+                                  value={stuFullName}
+                                  onChange={(e) => setStuFullName(e.target.value)}
+                                  placeholder="Contoh: Muhammad Rayhan Pratama"
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-stu-nisn"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  NISN (10 Digit) *
+                                </label>
+                                <input
+                                  id="siakad-stu-nisn"
+                                  type="text"
+                                  required
+                                  value={stuNisn}
+                                  onChange={(e) => setStuNisn(e.target.value)}
+                                  placeholder="Contoh: 0128391006"
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-stu-gender"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Jenis Kelamin *
+                                </label>
+                                <select
+                                  id="siakad-stu-gender"
+                                  value={stuGender}
+                                  onChange={(e) =>
+                                    setStuGender(e.target.value as 'L' | 'P')
+                                  }
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="L">Laki-Laki (Putra)</option>
+                                  <option value="P">Perempuan (Putri)</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-stu-class"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Rombongan Belajar / Kelas *
+                                </label>
+                                <select
+                                  id="siakad-stu-class"
+                                  value={stuClassName}
+                                  onChange={(e) => setStuClassName(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  {classes.map((c) => (
+                                    <option key={c.id} value={c.name}>
+                                      Kelas {c.name} (Wali: {c.homeroomTeacher})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-stu-status"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Status Akademik *
+                                </label>
+                                <select
+                                  id="siakad-stu-status"
+                                  value={stuStatus}
+                                  onChange={(e) =>
+                                    setStuStatus(
+                                      e.target.value as 'Aktif' | 'Alumni' | 'Mutasi'
+                                    )
+                                  }
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="Aktif">Aktif</option>
+                                  <option value="Alumni">Alumni</option>
+                                  <option value="Mutasi">Mutasi</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-stu-parent"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nama Orang Tua / Wali Murid *
+                                </label>
+                                <input
+                                  id="siakad-stu-parent"
+                                  type="text"
+                                  value={stuParentName}
+                                  onChange={(e) => setStuParentName(e.target.value)}
+                                  placeholder="Contoh: Bpk. H. Abdul Karim"
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-stu-wa"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nomor WhatsApp Orang Tua / Wali
+                                </label>
+                                <input
+                                  id="siakad-stu-wa"
+                                  type="tel"
+                                  value={stuWhatsapp}
+                                  onChange={(e) => setStuWhatsapp(e.target.value)}
+                                  placeholder="082326110578"
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-stu-year"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Tahun Ajaran
+                                </label>
+                                <input
+                                  id="siakad-stu-year"
+                                  type="text"
+                                  value={stuAcademicYear}
+                                  onChange={(e) => setStuAcademicYear(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStuFullName('Fathiyah Azzahra');
+                                  setStuNisn('0128391006');
+                                  setStuGender('P');
+                                  setStuClassName(classes[0]?.name || 'VII-A');
+                                  setStuParentName('Bpk. H. Abdul Karim');
+                                  setStuWhatsapp('082326110578');
+                                  setStuStatus('Aktif');
+                                  showToast('Contoh data siswa berhasil diisi.');
+                                }}
+                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                              >
+                                Isi Contoh Data Siswa
+                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setStudentMenuOpen(false)}
+                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>
+                                    {editingStudentId
+                                      ? 'Simpan Perubahan Siswa'
+                                      : 'Simpan Siswa ke SIAKAD'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </form>
                         </div>
-                      </div>
+                      )}
 
-                      {/* Data Guru */}
-                      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                        <h3 className="text-sm font-extrabold text-[#102B3F] flex items-center gap-2">
-                          <GraduationCap className="w-4 h-4 text-[#087A48]" />
-                          <span>Database Tenaga Pendidik ({teachers.length})</span>
-                        </h3>
-
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            if (!newTeacherName.trim() || !newTeacherSubject.trim()) {
-                              showError(
-                                'Mohon isi Nama Guru dan Mata Pelajaran Ampuan terlebih dahulu.'
-                              );
-                              return;
-                            }
-                            await addTeacher({
-                              nip: `1990${Date.now().toString().slice(-6)}`,
-                              fullName: newTeacherName.trim(),
-                              subjectSpecialty: newTeacherSubject.trim(),
-                              roleTitle: 'Guru Mata Pelajaran',
-                              phone: '0857-0017-8277',
-                            });
-                            setNewTeacherName('');
-                            setNewTeacherSubject('');
-                            showToast('Data tenaga pendidik berhasil ditambahkan.');
-                          }}
-                          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                      {/* MODAL MENU 2: TAMBAH / EDIT GURU */}
+                      {teacherMenuOpen && (
+                        <div
+                          role="dialog"
+                          aria-modal="true"
+                          aria-label="Menu Data Tenaga Pendidik SIAKAD"
+                          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
                         >
-                          <input
-                            type="text"
-                            aria-label="Nama Guru Baru"
-                            value={newTeacherName}
-                            onChange={(e) => setNewTeacherName(e.target.value)}
-                            placeholder="Nama Guru & Gelar..."
-                            className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <input
-                            type="text"
-                            aria-label="Mata Pelajaran Ampuan"
-                            value={newTeacherSubject}
-                            onChange={(e) => setNewTeacherSubject(e.target.value)}
-                            placeholder="Mapel Ampuan..."
-                            className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!tchFullName.trim() || !tchSubject.trim()) {
+                                showError(
+                                  'Nama Lengkap Guru dan Mata Pelajaran Ampuan wajib diisi.'
+                                );
+                                return;
+                              }
+                              const payload = {
+                                nip:
+                                  tchNip.trim() || `1990${Date.now().toString().slice(-6)}`,
+                                fullName: tchFullName.trim(),
+                                subjectSpecialty: tchSubject.trim(),
+                                roleTitle: tchRoleTitle.trim() || 'Guru Mata Pelajaran',
+                                phone: tchPhone.trim() || '+06282326110578',
+                              };
+                              if (editingTeacherId) {
+                                await updateTeacher(editingTeacherId, payload);
+                                showToast(
+                                  `Data guru "${payload.fullName}" berhasil diperbarui.`
+                                );
+                              } else {
+                                await addTeacher(payload);
+                                showToast(
+                                  `Tenaga pendidik "${payload.fullName}" berhasil ditambahkan.`
+                                );
+                              }
+                              setTeacherMenuOpen(false);
+                            }}
+                            className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto"
                           >
-                            + Tambah Guru
-                          </button>
-                        </form>
-
-                        <div className="space-y-2 max-h-56 overflow-y-auto">
-                          {teachers.map((t) => (
-                            <div
-                              key={t.id}
-                              className="p-3 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs"
-                            >
-                              <div className="font-bold text-[#102B3F]">
-                                {t.fullName}
+                            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200">
+                              <div>
+                                <p className="text-[11px] font-extrabold text-[#087A48] uppercase">
+                                  MENU SIAKAD · TENAGA PENDIDIK &amp; WALI KELAS
+                                </p>
+                                <h3 className="text-lg font-extrabold text-[#102B3F]">
+                                  {editingTeacherId
+                                    ? 'Edit Data Tenaga Pendidik'
+                                    : 'Tambah Tenaga Pendidik (Guru) Baru'}
+                                </h3>
                               </div>
-                              <div className="text-slate-600">
-                                {t.subjectSpecialty} · {t.roleTitle}
+                              <button
+                                type="button"
+                                onClick={() => setTeacherMenuOpen(false)}
+                                aria-label="Tutup Menu Guru"
+                                className="p-1.5 text-slate-500 hover:text-slate-800 bg-[#F5F7F5] rounded-lg cursor-pointer"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-tch-name"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nama Lengkap Guru &amp; Gelar *
+                                </label>
+                                <input
+                                  id="siakad-tch-name"
+                                  type="text"
+                                  required
+                                  value={tchFullName}
+                                  onChange={(e) => setTchFullName(e.target.value)}
+                                  placeholder="Contoh: Ust. Ahmad Fauzan, S.Pd.I"
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-tch-nip"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  NIP / NUPTK
+                                </label>
+                                <input
+                                  id="siakad-tch-nip"
+                                  type="text"
+                                  value={tchNip}
+                                  onChange={(e) => setTchNip(e.target.value)}
+                                  placeholder="Contoh: 199105142020031002"
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-tch-phone"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nomor HP / WhatsApp
+                                </label>
+                                <input
+                                  id="siakad-tch-phone"
+                                  type="tel"
+                                  value={tchPhone}
+                                  onChange={(e) => setTchPhone(e.target.value)}
+                                  placeholder="+06282326110578"
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-tch-subject"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Mata Pelajaran Ampuan *
+                                </label>
+                                <input
+                                  id="siakad-tch-subject"
+                                  type="text"
+                                  required
+                                  value={tchSubject}
+                                  onChange={(e) => setTchSubject(e.target.value)}
+                                  placeholder="Contoh: Bahasa Arab & Kitab Kuning"
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-tch-role"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Jabatan / Tugas Tambahan
+                                </label>
+                                <select
+                                  id="siakad-tch-role"
+                                  value={tchRoleTitle}
+                                  onChange={(e) => setTchRoleTitle(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="Guru Mata Pelajaran">
+                                    Guru Mata Pelajaran
+                                  </option>
+                                  <option value="Wali Kelas & Guru Mapel">
+                                    Wali Kelas &amp; Guru Mapel
+                                  </option>
+                                  <option value="Koordinator Kurikulum Keislaman">
+                                    Koordinator Kurikulum Keislaman
+                                  </option>
+                                  <option value="Kepala Laboratorium Komputer">
+                                    Kepala Laboratorium Komputer
+                                  </option>
+                                  <option value="Pembina Tahfidz Al-Qur'an">
+                                    Pembina Tahfidz Al-Qur&apos;an
+                                  </option>
+                                  <option value="Waka Kesiswaan">Waka Kesiswaan</option>
+                                </select>
                               </div>
                             </div>
-                          ))}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTchFullName('Ust. Ahmad Fauzan, S.Pd.I');
+                                  setTchNip('199105142020031002');
+                                  setTchSubject('Bahasa Arab & Nahwu Shorof');
+                                  setTchRoleTitle('Pembina Tahfidz Al-Qur\'an');
+                                  setTchPhone('+06282326110578');
+                                  showToast('Contoh data guru berhasil diisi.');
+                                }}
+                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                              >
+                                Isi Contoh Data Guru
+                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setTeacherMenuOpen(false)}
+                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>
+                                    {editingTeacherId
+                                      ? 'Simpan Perubahan Guru'
+                                      : 'Simpan Guru ke SIAKAD'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </form>
                         </div>
-                      </div>
-                    </div>
+                      )}
 
-                    {/* Flexible Curriculum & Classes */}
-                    <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                      <div>
-                        <h3 className="text-sm font-extrabold text-[#102B3F]">
-                          Kurikulum Fleksibel, Mata Pelajaran &amp; Jadwal Kelas
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          Admin dapat mengatur format kurikulum dan bobot penilaian mata pelajaran.
-                        </p>
-                      </div>
-
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          if (!newSubjectName.trim() || !newSubjectCode.trim()) {
-                            showError(
-                              'Mohon isi Kode Mapel dan Nama Mata Pelajaran terlebih dahulu.'
-                            );
-                            return;
-                          }
-                          await addSubject({
-                            code: newSubjectCode.trim().toUpperCase(),
-                            name: newSubjectName.trim(),
-                            category: 'Keislaman',
-                            curriculumFormat:
-                              'Kurikulum Madrasah Terpadu (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)',
-                            kkm: 75,
-                          });
-                          setNewSubjectName('');
-                          setNewSubjectCode('');
-                          showToast('Mata pelajaran baru berhasil ditambahkan.');
-                        }}
-                        className="grid grid-cols-1 sm:grid-cols-3 gap-3"
-                      >
-                        <input
-                          type="text"
-                          aria-label="Kode Mata Pelajaran"
-                          value={newSubjectCode}
-                          onChange={(e) => setNewSubjectCode(e.target.value)}
-                          placeholder="Kode Mapel (misal: BHS-ARB)"
-                          className="px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Nama Mata Pelajaran"
-                          value={newSubjectName}
-                          onChange={(e) => setNewSubjectName(e.target.value)}
-                          placeholder="Nama Mata Pelajaran..."
-                          className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <button
-                          type="submit"
-                          className="px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                      {/* MODAL MENU 3: TAMBAH / EDIT MATA PELAJARAN */}
+                      {subjectMenuOpen && (
+                        <div
+                          role="dialog"
+                          aria-modal="true"
+                          aria-label="Menu Mata Pelajaran SIAKAD"
+                          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
                         >
-                          + Tambah Mata Pelajaran
-                        </button>
-                      </form>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {subjects.map((sub) => (
-                          <div
-                            key={sub.id}
-                            className="p-3.5 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs space-y-1"
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!subjCode.trim() || !subjName.trim()) {
+                                showError(
+                                  'Kode Mata Pelajaran dan Nama Mata Pelajaran wajib diisi.'
+                                );
+                                return;
+                              }
+                              const payload = {
+                                code: subjCode.trim().toUpperCase(),
+                                name: subjName.trim(),
+                                category: subjCategory,
+                                kkm: Math.min(100, Math.max(0, Number(subjKkm) || 75)),
+                                curriculumFormat:
+                                  subjCurriculumFormat.trim() ||
+                                  'Kurikulum Madrasah Terpadu (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)',
+                              };
+                              if (editingSubjectId) {
+                                await updateSubject(editingSubjectId, payload);
+                                showToast(
+                                  `Mata pelajaran "${payload.name}" berhasil diperbarui.`
+                                );
+                              } else {
+                                await addSubject(payload);
+                                showToast(
+                                  `Mata pelajaran baru "${payload.name}" (${payload.code}) berhasil ditambahkan.`
+                                );
+                              }
+                              setSubjectMenuOpen(false);
+                            }}
+                            className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto"
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="font-mono-tabular font-bold text-[#087A48]">
-                                {sub.code}
-                              </span>
-                              <span className="font-mono-tabular text-slate-500">
-                                KKM: {sub.kkm}
-                              </span>
+                            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200">
+                              <div>
+                                <p className="text-[11px] font-extrabold text-[#087A48] uppercase">
+                                  MENU SIAKAD · KURIKULUM &amp; MATA PELAJARAN
+                                </p>
+                                <h3 className="text-lg font-extrabold text-[#102B3F]">
+                                  {editingSubjectId
+                                    ? 'Edit Mata Pelajaran & KKM'
+                                    : 'Tambah Mata Pelajaran Baru'}
+                                </h3>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSubjectMenuOpen(false)}
+                                aria-label="Tutup Menu Mata Pelajaran"
+                                className="p-1.5 text-slate-500 hover:text-slate-800 bg-[#F5F7F5] rounded-lg cursor-pointer"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
                             </div>
-                            <div className="font-bold text-[#102B3F]">{sub.name}</div>
-                            <div className="text-[11px] text-slate-600">
-                              {sub.curriculumFormat}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
 
-                      <div className="pt-2 border-t border-slate-200">
-                        {classes.map((c) => (
-                          <div
-                            key={c.id}
-                            className="text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2"
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label
+                                  htmlFor="siakad-subj-code"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Kode Mata Pelajaran *
+                                </label>
+                                <input
+                                  id="siakad-subj-code"
+                                  type="text"
+                                  required
+                                  value={subjCode}
+                                  onChange={(e) => setSubjCode(e.target.value)}
+                                  placeholder="Contoh: BHS-ARB"
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular uppercase border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-subj-kkm"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nilai KKM (0–100) *
+                                </label>
+                                <input
+                                  id="siakad-subj-kkm"
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  required
+                                  value={subjKkm}
+                                  onChange={(e) => setSubjKkm(Number(e.target.value))}
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-subj-name"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nama Mata Pelajaran *
+                                </label>
+                                <input
+                                  id="siakad-subj-name"
+                                  type="text"
+                                  required
+                                  value={subjName}
+                                  onChange={(e) => setSubjName(e.target.value)}
+                                  placeholder="Contoh: Bahasa Arab & Nahwu Shorof"
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-subj-cat"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Kategori Mata Pelajaran *
+                                </label>
+                                <select
+                                  id="siakad-subj-cat"
+                                  value={subjCategory}
+                                  onChange={(e) =>
+                                    setSubjCategory(
+                                      e.target.value as
+                                        | 'Keislaman'
+                                        | 'Akademik Umum'
+                                        | 'Teknologi & Bahasa'
+                                        | 'Muatan Lokal'
+                                    )
+                                  }
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="Keislaman">
+                                    Keislaman (PAI, Akidah, Fikih, SKI, Tahfidz)
+                                  </option>
+                                  <option value="Akademik Umum">
+                                    Akademik Umum (Matematika, IPA, IPS, PPKn)
+                                  </option>
+                                  <option value="Teknologi & Bahasa">
+                                    Teknologi &amp; Bahasa (Informatika, B. Arab, B. Inggris)
+                                  </option>
+                                  <option value="Muatan Lokal">
+                                    Muatan Lokal (Ke-NU-an Aswaja, B. Jawa, Kitab)
+                                  </option>
+                                </select>
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-subj-format"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Format Kurikulum &amp; Bobot Penilaian
+                                </label>
+                                <input
+                                  id="siakad-subj-format"
+                                  type="text"
+                                  value={subjCurriculumFormat}
+                                  onChange={(e) =>
+                                    setSubjCurriculumFormat(e.target.value)
+                                  }
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSubjCode('BHS-ARB');
+                                  setSubjName('Bahasa Arab & Percakapan');
+                                  setSubjCategory('Teknologi & Bahasa');
+                                  setSubjKkm(75);
+                                  setSubjCurriculumFormat(
+                                    'Kurikulum Kemenag Terpadu (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)'
+                                  );
+                                  showToast('Contoh mata pelajaran berhasil diisi.');
+                                }}
+                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                              >
+                                Isi Contoh Mata Pelajaran
+                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSubjectMenuOpen(false)}
+                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>
+                                    {editingSubjectId
+                                      ? 'Simpan Perubahan Mapel'
+                                      : 'Simpan Mata Pelajaran'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        </div>
+                      )}
+
+                      {/* MODAL MENU 4: TAMBAH / EDIT ROMBONGAN BELAJAR & JADWAL KELAS */}
+                      {classMenuOpen && (
+                        <div
+                          role="dialog"
+                          aria-modal="true"
+                          aria-label="Menu Rombongan Belajar dan Jadwal Kelas"
+                          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+                        >
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!clsName.trim()) {
+                                showError('Nama Kelas (misal: VII-B) wajib diisi.');
+                                return;
+                              }
+                              const payload = {
+                                name: clsName.trim().toUpperCase(),
+                                gradeLevel: clsGradeLevel,
+                                homeroomTeacher:
+                                  clsHomeroomTeacher.trim() ||
+                                  teachers[0]?.fullName ||
+                                  'Wali Kelas',
+                                academicYear: clsAcademicYear.trim() || '2027/2028',
+                                scheduleSummary:
+                                  clsScheduleSummary.trim() ||
+                                  'Senin–Sabtu (07.00–13.45 WIB) · Pembelajaran Terpadu',
+                              };
+                              if (editingClassId) {
+                                await updateClassRoom(editingClassId, payload);
+                                showToast(
+                                  `Rombel & jadwal Kelas ${payload.name} berhasil diperbarui.`
+                                );
+                              } else {
+                                await addClassRoom(payload);
+                                showToast(
+                                  `Rombongan belajar Kelas ${payload.name} berhasil ditambahkan.`
+                                );
+                              }
+                              setClassMenuOpen(false);
+                            }}
+                            className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto"
                           >
-                            <span>
-                              <strong>Kelas {c.name}</strong> (Wali Kelas:{' '}
-                              {c.homeroomTeacher})
-                            </span>
-                            <span>{c.scheduleSummary}</span>
-                          </div>
-                        ))}
-                      </div>
+                            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200">
+                              <div>
+                                <p className="text-[11px] font-extrabold text-[#087A48] uppercase">
+                                  MENU SIAKAD · ROMBONGAN BELAJAR &amp; JADWAL
+                                </p>
+                                <h3 className="text-lg font-extrabold text-[#102B3F]">
+                                  {editingClassId
+                                    ? 'Edit Kelas & Jadwal Pelajaran'
+                                    : 'Tambah Kelas & Jadwal Baru'}
+                                </h3>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setClassMenuOpen(false)}
+                                aria-label="Tutup Menu Kelas"
+                                className="p-1.5 text-slate-500 hover:text-slate-800 bg-[#F5F7F5] rounded-lg cursor-pointer"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label
+                                  htmlFor="siakad-cls-name"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Nama Rombel / Kelas *
+                                </label>
+                                <input
+                                  id="siakad-cls-name"
+                                  type="text"
+                                  required
+                                  value={clsName}
+                                  onChange={(e) => setClsName(e.target.value)}
+                                  placeholder="Contoh: VII-B atau VIII-A"
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular uppercase border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-cls-level"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Tingkat Kelas *
+                                </label>
+                                <select
+                                  id="siakad-cls-level"
+                                  value={clsGradeLevel}
+                                  onChange={(e) =>
+                                    setClsGradeLevel(
+                                      e.target.value as 'VII' | 'VIII' | 'IX'
+                                    )
+                                  }
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="VII">Kelas VII</option>
+                                  <option value="VIII">Kelas VIII</option>
+                                  <option value="IX">Kelas IX</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-cls-wali"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Wali Kelas *
+                                </label>
+                                <select
+                                  id="siakad-cls-wali"
+                                  value={clsHomeroomTeacher}
+                                  onChange={(e) => setClsHomeroomTeacher(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  {teachers.map((t) => (
+                                    <option key={t.id} value={t.fullName}>
+                                      {t.fullName}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="siakad-cls-year"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Tahun Ajaran
+                                </label>
+                                <input
+                                  id="siakad-cls-year"
+                                  type="text"
+                                  value={clsAcademicYear}
+                                  onChange={(e) => setClsAcademicYear(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  htmlFor="siakad-cls-schedule"
+                                  className="block text-xs font-bold text-[#102B3F] mb-1"
+                                >
+                                  Ringkasan Jadwal Pelajaran &amp; Praktikum
+                                </label>
+                                <textarea
+                                  id="siakad-cls-schedule"
+                                  rows={2}
+                                  value={clsScheduleSummary}
+                                  onChange={(e) => setClsScheduleSummary(e.target.value)}
+                                  placeholder="Senin–Sabtu (07.00–13.45 WIB) · Tadarus, Praktikum Lab & Tahfidz..."
+                                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setClsName('VII-B');
+                                  setClsGradeLevel('VII');
+                                  setClsHomeroomTeacher(
+                                    teachers[0]?.fullName ||
+                                      'Ust. Drs. H. M. Arifin, M.Pd.I'
+                                  );
+                                  setClsAcademicYear('2027/2028');
+                                  setClsScheduleSummary(
+                                    'Senin–Sabtu (07.00–13.45 WIB) · Tahfidz Pagi & Lab Komputer Selasa/Jumat'
+                                  );
+                                  showToast('Contoh kelas & jadwal berhasil diisi.');
+                                }}
+                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                              >
+                                Isi Contoh Kelas
+                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setClassMenuOpen(false)}
+                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>
+                                    {editingClassId
+                                      ? 'Simpan Perubahan Kelas'
+                                      : 'Simpan Kelas & Jadwal'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
               {/* MODULE 5: INPUT NILAI & E-RAPOR */}
               {activeModule === 'grading' &&
@@ -2844,35 +4346,66 @@ export const PortalPage: React.FC = () => {
                               Nilai Akhir
                             </th>
                             <th className="py-2.5 px-3 font-bold">Predikat</th>
+                            <th className="py-2.5 px-3 font-bold text-right">
+                              Hubungi Wali
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200/70">
-                          {grades.map((g) => (
-                            <tr key={g.id}>
-                              <td className="py-2.5 px-3 font-bold text-[#102B3F]">
-                                {g.studentName}
-                              </td>
-                              <td className="py-2.5 px-3">{g.subjectName}</td>
-                              <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                {g.tugas}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                {g.uts}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                {g.uas}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                {g.praktik}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-[#087A48]">
-                                {g.finalScore}
-                              </td>
-                              <td className="py-2.5 px-3 font-bold text-[#102B3F]">
-                                {g.predicate}
-                              </td>
-                            </tr>
-                          ))}
+                          {grades.map((g) => {
+                            const matchedStudent = students.find(
+                              (s) => s.nisn === g.studentNisn
+                            );
+                            return (
+                              <tr key={g.id}>
+                                <td className="py-2.5 px-3 font-bold text-[#102B3F]">
+                                  {g.studentName}
+                                </td>
+                                <td className="py-2.5 px-3">{g.subjectName}</td>
+                                <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                  {g.tugas}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                  {g.uts}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                  {g.uas}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                  {g.praktik}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-[#087A48]">
+                                  {g.finalScore}
+                                </td>
+                                <td className="py-2.5 px-3 font-bold text-[#102B3F]">
+                                  {g.predicate}
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setWaContactTarget({
+                                        recipientName:
+                                          matchedStudent?.parentName ||
+                                          `Wali Murid ${g.studentName}`,
+                                        recipientRoleLabel: `Wali Murid Kelas ${g.className}`,
+                                        phone:
+                                          matchedStudent?.whatsapp ||
+                                          cms.topBar.whatsappDisplay,
+                                        studentName: g.studentName,
+                                        defaultTemplateId: 'academic_progress',
+                                      })
+                                    }
+                                    aria-label={`Hubungi WA wali ${g.studentName}`}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
+                                  >
+                                    <WhatsAppIcon className="w-3 h-3 text-white" />
+                                    <span>WA Wali</span>
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -3099,7 +4632,7 @@ export const PortalPage: React.FC = () => {
                             {verifiedStudent?.className})
                           </h2>
                           <p className="text-xs text-slate-500">
-                            MTs NU NURUSSALAM KUDUS · Gebog, Kudus · Tahun Ajaran 2027/2028 · Semester Ganjil
+                            MTs NU NURUSSALAM KUDUS · NPSN: 20364157 · Akreditasi A · JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus · TA 2027/2028
                           </p>
                         </div>
 
@@ -3116,6 +4649,22 @@ export const PortalPage: React.FC = () => {
                               </option>
                             ))}
                           </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWaContactTarget({
+                                recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+                                recipientRoleLabel: 'Layanan Administrasi & Akademik',
+                                phone: cms.topBar.whatsappDisplay,
+                                studentName: verifiedStudent?.fullName,
+                                defaultTemplateId: 'contact_admin',
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
+                            <span>WA Admin ({cms.topBar.whatsappDisplay})</span>
+                          </button>
                           <button
                             type="button"
                             onClick={handleDownloadStudentReportTxt}
@@ -3397,6 +4946,19 @@ export const PortalPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Modal Komunikasi WhatsApp Islami untuk Guru & Admin */}
+      <WhatsappContactModal
+        target={waContactTarget}
+        senderName={loggedInAccount?.fullName || ROLE_DESCRIPTIONS[activeRole].label}
+        onClose={() => setWaContactTarget(null)}
+        onSentLog={({ recipientName, phone, templateTitle }) => {
+          recordWhatsappContact({ recipientName, phone, templateTitle });
+          showToast(
+            `Pesan WhatsApp (${templateTitle}) untuk ${recipientName} siap dikirim dan tercatat di Audit Log.`
+          );
+        }}
+      />
     </div>
   );
 };
