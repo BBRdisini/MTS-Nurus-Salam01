@@ -9,6 +9,12 @@ import {
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { PWAInstallButton } from './PWAInstallPrompt';
+import {
+  FacebookIcon,
+  InstagramIcon,
+  TikTokIcon,
+  YouTubeIcon,
+} from './SocialIcons';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildWhatsappChatUrl, formatIslamicWaTemplate } from '../utils/schoolLogic';
 
@@ -522,23 +528,97 @@ export const FooterAndFloatingWA: React.FC = () => {
         </div>
       </footer>
 
-      {/* Floating Official WhatsApp Button */}
-      <a
-        href={buildWhatsappChatUrl(
-          cms.topBar.whatsappDisplay,
-          formatIslamicWaTemplate('contact_admin', {
-            recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
-            senderName: 'Pengunjung Website / Wali Murid',
-          })
-        )}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Hubungi WhatsApp Admin Resmi MTs NU NURUSSALAM KUDUS"
-        className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#087A48] hover:bg-[#064D32] text-white text-xs font-semibold shadow-lg border border-white/20 transition-transform duration-200 hover:-translate-y-0.5"
+      {/* Floating Social Media & Official WhatsApp Dock (Fixed Bottom-Right, Stationary During Scroll) */}
+      <div
+        data-testid="floating-social-wa-dock"
+        className="no-print fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2.5"
       >
-        <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
-        <span>WhatsApp Admin</span>
-      </a>
+        <nav
+          aria-label="Kanal Media Sosial Resmi Madrasah"
+          className="flex flex-col items-end gap-2"
+        >
+          {cms.topBar.tiktokUrl?.trim() && (
+            <a
+              href={cms.topBar.tiktokUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="TikTok Resmi MTs NU NURUSSALAM KUDUS"
+              aria-label="TikTok Resmi MTs NU NURUSSALAM KUDUS"
+              className="group relative w-10 h-10 rounded-full bg-white/95 backdrop-blur-md text-[#102B3F] hover:bg-[#102B3F] hover:text-white border border-slate-200/90 hover:border-[#102B3F] shadow-md flex items-center justify-center transition-all duration-200 hover:-translate-x-0.5"
+            >
+              <TikTokIcon className="w-4 h-4" />
+              <span className="pointer-events-none hidden sm:inline-block absolute right-12 px-2.5 py-1 rounded-md bg-[#102B3F] text-white text-[11px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                TikTok
+              </span>
+            </a>
+          )}
+
+          {cms.topBar.instagramUrl?.trim() && (
+            <a
+              href={cms.topBar.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Instagram Resmi MTs NU NURUSSALAM KUDUS"
+              aria-label="Instagram Resmi MTs NU NURUSSALAM KUDUS"
+              className="group relative w-10 h-10 rounded-full bg-white/95 backdrop-blur-md text-[#E1306C] hover:bg-[#E1306C] hover:text-white border border-slate-200/90 hover:border-[#E1306C] shadow-md flex items-center justify-center transition-all duration-200 hover:-translate-x-0.5"
+            >
+              <InstagramIcon className="w-4 h-4" />
+              <span className="pointer-events-none hidden sm:inline-block absolute right-12 px-2.5 py-1 rounded-md bg-[#102B3F] text-white text-[11px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                Instagram
+              </span>
+            </a>
+          )}
+
+          {cms.topBar.facebookUrl?.trim() && (
+            <a
+              href={cms.topBar.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Facebook Resmi MTs NU NURUSSALAM KUDUS"
+              aria-label="Facebook Resmi MTs NU NURUSSALAM KUDUS"
+              className="group relative w-10 h-10 rounded-full bg-white/95 backdrop-blur-md text-[#1877F2] hover:bg-[#1877F2] hover:text-white border border-slate-200/90 hover:border-[#1877F2] shadow-md flex items-center justify-center transition-all duration-200 hover:-translate-x-0.5"
+            >
+              <FacebookIcon className="w-4 h-4" />
+              <span className="pointer-events-none hidden sm:inline-block absolute right-12 px-2.5 py-1 rounded-md bg-[#102B3F] text-white text-[11px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                Facebook
+              </span>
+            </a>
+          )}
+
+          {cms.topBar.youtubeUrl?.trim() && (
+            <a
+              href={cms.topBar.youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="YouTube Resmi MTs NU NURUSSALAM KUDUS"
+              aria-label="YouTube Resmi MTs NU NURUSSALAM KUDUS"
+              className="group relative w-10 h-10 rounded-full bg-white/95 backdrop-blur-md text-[#FF0000] hover:bg-[#FF0000] hover:text-white border border-slate-200/90 hover:border-[#FF0000] shadow-md flex items-center justify-center transition-all duration-200 hover:-translate-x-0.5"
+            >
+              <YouTubeIcon className="w-4 h-4" />
+              <span className="pointer-events-none hidden sm:inline-block absolute right-12 px-2.5 py-1 rounded-md bg-[#102B3F] text-white text-[11px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                YouTube
+              </span>
+            </a>
+          )}
+        </nav>
+
+        <a
+          href={buildWhatsappChatUrl(
+            cms.topBar.whatsappDisplay,
+            formatIslamicWaTemplate('contact_admin', {
+              recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+              senderName: 'Pengunjung Website / Wali Murid',
+            })
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Hubungi WhatsApp Admin Resmi MTs NU NURUSSALAM KUDUS"
+          className="inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#087A48] hover:bg-[#064D32] text-white text-xs font-semibold shadow-lg border border-white/20 transition-transform duration-200 hover:-translate-y-0.5"
+        >
+          <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
+          <span>WhatsApp Admin</span>
+        </a>
+      </div>
     </>
   );
 };
