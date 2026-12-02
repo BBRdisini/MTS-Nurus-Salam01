@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Award,
   BookOpen,
@@ -47,6 +48,7 @@ import {
   WhatsappContactModal,
   WhatsappContactTarget,
 } from '../components/WhatsappContactModal';
+import { CmsManagerPanel, CmsSubTab } from '../components/CmsManagerPanel';
 
 const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; desc: string }> = {
   super_admin: {
@@ -118,13 +120,6 @@ export const PortalPage: React.FC = () => {
     updateCmsState,
     addMediaPhoto,
     deleteMediaPhoto,
-    addNewsItem,
-    deleteNewsItem,
-    addCalendarAgenda,
-    deleteCalendarAgenda,
-    addAchievementItem,
-    addPartnerItem,
-    addTestimonialItem,
     updateSpmbStatus,
     convertApplicantToStudent,
     addStudent,
@@ -144,7 +139,13 @@ export const PortalPage: React.FC = () => {
     recordWhatsappContact,
   } = useSchool();
 
-  const [activeModule, setActiveModule] = useState<PortalModule>('user_management');
+  const [searchParams] = useSearchParams();
+  const requestedModuleParam = searchParams.get('module') as PortalModule | null;
+  const requestedCmsTab = searchParams.get('cmsTab') as CmsSubTab | null;
+
+  const [activeModule, setActiveModule] = useState<PortalModule>(
+    requestedModuleParam || 'user_management'
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -179,42 +180,6 @@ export const PortalPage: React.FC = () => {
 
   // Wali Murid / Student Portal class ranking & detail states
   const [selectedRankingClass, setSelectedRankingClass] = useState('VII-A');
-
-  // CMS Sub-form states
-  const [heroHeadline, setHeroHeadline] = useState(cms.hero.headline);
-  const [heroDesc, setHeroDesc] = useState(cms.hero.description);
-  const [visionText, setVisionText] = useState(cms.visionMission.visionText);
-  const [youtubeEmbedUrl, setYoutubeEmbedUrl] = useState(cms.videoProfile.youtubeEmbedUrl);
-  const [foundedYearInput, setFoundedYearInput] = useState(
-    cms.statistics[0]?.numericValue ? String(cms.statistics[0].numericValue) : ''
-  );
-  const [studentCountInput, setStudentCountInput] = useState(
-    cms.statistics[1]?.numericValue ? String(cms.statistics[1].numericValue) : ''
-  );
-  const [teacherCountInput, setTeacherCountInput] = useState(
-    cms.statistics[2]?.numericValue ? String(cms.statistics[2].numericValue) : ''
-  );
-
-  // News creation form
-  const [newNewsTitle, setNewNewsTitle] = useState('');
-  const [newNewsCategory, setNewNewsCategory] = useState('Kegiatan Madrasah');
-  const [newNewsSummary, setNewNewsSummary] = useState('');
-
-  // Agenda creation form
-  const [newAgendaTitle, setNewAgendaTitle] = useState('');
-  const [newAgendaDate, setNewAgendaDate] = useState('2026-12-05');
-  const [newAgendaType, setNewAgendaType] = useState<
-    'akademik' | 'spmb' | 'keislaman' | 'kegiatan'
-  >('akademik');
-
-  // Partner / Achievement / Testimonial quick add
-  const [newPartnerName, setNewPartnerName] = useState('');
-  const [newPartnerCategory, setNewPartnerCategory] = useState('Mitra Pendidikan');
-  const [newAchTitle, setNewAchTitle] = useState('');
-  const [newAchLevel, setNewAchLevel] = useState('Kabupaten Kudus');
-  const [newTestiName, setNewTestiName] = useState('');
-  const [newTestiRole] = useState('Wali Murid Kelas VII');
-  const [newTestiQuote, setNewTestiQuote] = useState('');
 
   // Media upload state
   const [mediaTitle, setMediaTitle] = useState('');
@@ -297,6 +262,18 @@ export const PortalPage: React.FC = () => {
       ),
     [activeRole, activeApprovalStatus]
   );
+
+  // Sync URL query param (?module=cms&cmsTab=video) when user has access
+  useEffect(() => {
+    if (
+      requestedModuleParam &&
+      loggedInAccount &&
+      activeApprovalStatus === 'approved' &&
+      canRoleAccessModule(activeRole, requestedModuleParam, activeApprovalStatus)
+    ) {
+      setActiveModule(requestedModuleParam);
+    }
+  }, [requestedModuleParam, loggedInAccount, activeRole, activeApprovalStatus]);
 
   // Auto-switch to the first allowed module when activeRole or activeApprovalStatus changes
   useEffect(() => {
@@ -416,89 +393,6 @@ export const PortalPage: React.FC = () => {
     } else {
       showError(res.message);
     }
-  };
-
-  const handleSaveCoreCms = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await updateCmsState((prev) => {
-      const nextStats = prev.statistics.map((st, idx) => {
-        if (idx === 0) {
-          return {
-            ...st,
-            numericValue: foundedYearInput.trim() ? Number(foundedYearInput) : null,
-          };
-        }
-        if (idx === 1) {
-          return {
-            ...st,
-            numericValue: studentCountInput.trim() ? Number(studentCountInput) : null,
-          };
-        }
-        if (idx === 2) {
-          return {
-            ...st,
-            numericValue: teacherCountInput.trim() ? Number(teacherCountInput) : null,
-          };
-        }
-        return st;
-      });
-
-      return {
-        ...prev,
-        hero: {
-          ...prev.hero,
-          headline: heroHeadline.trim() || prev.hero.headline,
-          description: heroDesc.trim() || prev.hero.description,
-        },
-        visionMission: {
-          ...prev.visionMission,
-          visionText: visionText.trim() || prev.visionMission.visionText,
-          isPlaceholder: false,
-        },
-        videoProfile: {
-          ...prev.videoProfile,
-          youtubeEmbedUrl: youtubeEmbedUrl.trim(),
-        },
-        statistics: nextStats,
-      };
-    }, 'Hero, Visi & Statistik Utama');
-    showToast('Perubahan CMS berhasil disimpan dan disinkronkan ke Beranda Publik.');
-  };
-
-  const handleAddNews = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNewsTitle.trim()) {
-      showError('Mohon isi Judul Berita Baru terlebih dahulu.');
-      return;
-    }
-    await addNewsItem({
-      title: newNewsTitle.trim(),
-      category: newNewsCategory,
-      summary: newNewsSummary.trim() || newNewsTitle.trim(),
-      content: newNewsSummary.trim() || newNewsTitle.trim(),
-      imageUrl: cms.gallery[0]?.url || '',
-      isFeatured: false,
-      status: 'published',
-    });
-    setNewNewsTitle('');
-    setNewNewsSummary('');
-    showToast('Berita baru berhasil dipublikasikan ke Beranda.');
-  };
-
-  const handleAddAgenda = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAgendaTitle.trim()) {
-      showError('Mohon isi Nama Kegiatan / Agenda Kalender terlebih dahulu.');
-      return;
-    }
-    await addCalendarAgenda({
-      title: newAgendaTitle.trim(),
-      date: newAgendaDate,
-      type: newAgendaType,
-      description: `Agenda resmi MTs NU NURUSSALAM KUDUS (${newAgendaType.toUpperCase()})`,
-    });
-    setNewAgendaTitle('');
-    showToast('Agenda Kalender Pendidikan berhasil ditambahkan.');
   };
 
   const handleMediaFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1954,441 +1848,11 @@ export const PortalPage: React.FC = () => {
               {/* MODULE 1: DYNAMIC CMS */}
               {activeModule === 'cms' &&
                 canRoleAccessModule(activeRole, 'cms', activeApprovalStatus) && (
-                  <div className="space-y-6">
-                    {/* Core Hero, Visi & Statistics Editor */}
-                    <form
-                      onSubmit={handleSaveCoreCms}
-                      className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5"
-                    >
-                      <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                        <div>
-                          <h2 className="text-base font-extrabold text-[#102B3F]">
-                            Pengaturan Konten Utama Website (Hero, Statistik, Visi &amp; Video)
-                          </h2>
-                          <p className="text-xs text-slate-500">
-                            Setiap perubahan langsung memperbarui tampilan halaman publik MTs NU NURUSSALAM KUDUS secara real-time.
-                          </p>
-                        </div>
-                        <button
-                          type="submit"
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          <span>Simpan Perubahan CMS</span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="sm:col-span-2">
-                          <label
-                            htmlFor="cms-hero-headline"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            Headline Hero Utama
-                          </label>
-                          <input
-                            id="cms-hero-headline"
-                            type="text"
-                            value={heroHeadline}
-                            onChange={(e) => setHeroHeadline(e.target.value)}
-                            className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label
-                            htmlFor="cms-hero-desc"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            Deskripsi Hero
-                          </label>
-                          <textarea
-                            id="cms-hero-desc"
-                            rows={2}
-                            value={heroDesc}
-                            onChange={(e) => setHeroDesc(e.target.value)}
-                            className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="cms-stat-year"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            Statistik 1: Tahun Berdiri (Kosongkan jika belum rilis)
-                          </label>
-                          <input
-                            id="cms-stat-year"
-                            type="number"
-                            value={foundedYearInput}
-                            onChange={(e) => setFoundedYearInput(e.target.value)}
-                            placeholder="Kosong = tampilkan Placeholder"
-                            className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="cms-stat-students"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            Statistik 2: Total Peserta Didik
-                          </label>
-                          <input
-                            id="cms-stat-students"
-                            type="number"
-                            value={studentCountInput}
-                            onChange={(e) => setStudentCountInput(e.target.value)}
-                            placeholder="Kosong = tampilkan Placeholder"
-                            className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="cms-stat-teachers"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            Statistik 3: Jumlah Tenaga Pendidik
-                          </label>
-                          <input
-                            id="cms-stat-teachers"
-                            type="number"
-                            value={teacherCountInput}
-                            onChange={(e) => setTeacherCountInput(e.target.value)}
-                            placeholder="Kosong = tampilkan Placeholder"
-                            className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="cms-youtube-embed"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            URL Embed Video Profil YouTube (Opsional)
-                          </label>
-                          <input
-                            id="cms-youtube-embed"
-                            type="url"
-                            value={youtubeEmbedUrl}
-                            onChange={(e) => setYoutubeEmbedUrl(e.target.value)}
-                            placeholder="https://www.youtube.com/embed/..."
-                            className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label
-                            htmlFor="cms-vision-text"
-                            className="block text-xs font-bold text-[#102B3F] mb-1"
-                          >
-                            Rumusan Visi Resmi Madrasah
-                          </label>
-                          <textarea
-                            id="cms-vision-text"
-                            rows={2}
-                            value={visionText}
-                            onChange={(e) => setVisionText(e.target.value)}
-                            className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-                          />
-                        </div>
-                      </div>
-                    </form>
-
-                    {/* News & Calendar Manager */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {/* Add News */}
-                      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                        <h3 className="text-sm font-extrabold text-[#102B3F]">
-                          Manajemen Berita Madrasah
-                        </h3>
-                        <form onSubmit={handleAddNews} className="space-y-3">
-                          <input
-                            type="text"
-                            aria-label="Judul Berita Baru"
-                            value={newNewsTitle}
-                            onChange={(e) => setNewNewsTitle(e.target.value)}
-                            placeholder="Judul Berita Baru..."
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <input
-                            type="text"
-                            aria-label="Kategori Berita"
-                            value={newNewsCategory}
-                            onChange={(e) => setNewNewsCategory(e.target.value)}
-                            placeholder="Kategori (misal: Akademik, SPMB)"
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <textarea
-                            rows={2}
-                            aria-label="Ringkasan dan Isi Berita"
-                            value={newNewsSummary}
-                            onChange={(e) => setNewNewsSummary(e.target.value)}
-                            placeholder="Ringkasan & isi berita..."
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <button
-                            type="submit"
-                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Terbitkan Berita</span>
-                          </button>
-                        </form>
-
-                        <div className="pt-3 border-t border-slate-200 space-y-2 max-h-48 overflow-y-auto">
-                          {cms.news.map((n) => (
-                            <div
-                              key={n.id}
-                              className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-[#F5F7F5]"
-                            >
-                              <span className="font-semibold text-[#102B3F] truncate">
-                                {n.title}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => deleteNewsItem(n.id)}
-                                aria-label={`Hapus berita ${n.title}`}
-                                className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Add Calendar Agenda */}
-                      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                        <h3 className="text-sm font-extrabold text-[#102B3F]">
-                          Manajemen Kalender Pendidikan
-                        </h3>
-                        <form onSubmit={handleAddAgenda} className="space-y-3">
-                          <input
-                            type="text"
-                            aria-label="Nama Agenda Kalender"
-                            value={newAgendaTitle}
-                            onChange={(e) => setNewAgendaTitle(e.target.value)}
-                            placeholder="Nama kegiatan / agenda resmi..."
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <input
-                              type="date"
-                              aria-label="Tanggal Agenda"
-                              value={newAgendaDate}
-                              onChange={(e) => setNewAgendaDate(e.target.value)}
-                              className="px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
-                            />
-                            <select
-                              aria-label="Jenis Agenda"
-                              value={newAgendaType}
-                              onChange={(e) =>
-                                setNewAgendaType(
-                                  e.target.value as
-                                    | 'akademik'
-                                    | 'spmb'
-                                    | 'keislaman'
-                                    | 'kegiatan'
-                                )
-                              }
-                              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                            >
-                              <option value="akademik">Akademik</option>
-                              <option value="spmb">SPMB</option>
-                              <option value="keislaman">Keislaman</option>
-                              <option value="kegiatan">Kegiatan</option>
-                            </select>
-                          </div>
-                          <button
-                            type="submit"
-                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Tambah ke Kalender</span>
-                          </button>
-                        </form>
-
-                        <div className="pt-3 border-t border-slate-200 space-y-2">
-                          {cms.calendarAgendas.map((ag) => (
-                            <div
-                              key={ag.id}
-                              className="text-xs p-2 rounded-lg bg-[#F5F7F5] flex items-center justify-between gap-2"
-                            >
-                              <div className="truncate">
-                                <span className="font-semibold text-[#102B3F]">
-                                  {ag.title}
-                                </span>{' '}
-                                <span className="font-mono-tabular text-slate-500">
-                                  ({ag.date})
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await deleteCalendarAgenda(ag.id);
-                                  showToast(`Agenda "${ag.title}" dihapus dari kalender.`);
-                                }}
-                                aria-label={`Hapus agenda ${ag.title}`}
-                                className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Quick Add Mitra, Prestasi & Testimoni */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      {/* Mitra */}
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          if (!newPartnerName.trim()) {
-                            showError('Mohon isi Nama Instansi / Mitra terlebih dahulu.');
-                            return;
-                          }
-                          await addPartnerItem({
-                            name: newPartnerName.trim(),
-                            category: newPartnerCategory,
-                            description: 'Mitra resmi MTs NU NURUSSALAM KUDUS',
-                            websiteUrl: '',
-                            logoText: newPartnerName.trim().slice(0, 2).toUpperCase(),
-                            isVisible: true,
-                            orderIndex: cms.partners.length + 1,
-                          });
-                          setNewPartnerName('');
-                          showToast('Mitra resmi berhasil ditambahkan.');
-                        }}
-                        className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3"
-                      >
-                        <h4 className="text-xs font-extrabold text-[#102B3F]">
-                          Tambah Mitra Resmi (Section 07)
-                        </h4>
-                        <input
-                          type="text"
-                          aria-label="Nama Mitra"
-                          value={newPartnerName}
-                          onChange={(e) => setNewPartnerName(e.target.value)}
-                          placeholder="Nama Instansi / Mitra..."
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Kategori Mitra"
-                          value={newPartnerCategory}
-                          onChange={(e) => setNewPartnerCategory(e.target.value)}
-                          placeholder="Kategori Mitra"
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <button
-                          type="submit"
-                          className="w-full py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                        >
-                          Simpan Mitra
-                        </button>
-                      </form>
-
-                      {/* Prestasi */}
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          if (!newAchTitle.trim()) {
-                            showError('Mohon isi Nama Prestasi Siswa terlebih dahulu.');
-                            return;
-                          }
-                          await addAchievementItem({
-                            title: newAchTitle.trim(),
-                            eventName: 'Kejuaraan Resmi Madrasah',
-                            level: newAchLevel,
-                            year: '2026',
-                            imageUrl: cms.gallery[3]?.url || '',
-                          });
-                          setNewAchTitle('');
-                          showToast('Prestasi siswa berhasil ditambahkan.');
-                        }}
-                        className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3"
-                      >
-                        <h4 className="text-xs font-extrabold text-[#102B3F]">
-                          Tambah Prestasi Siswa (Section 12)
-                        </h4>
-                        <input
-                          type="text"
-                          aria-label="Nama Prestasi Siswa"
-                          value={newAchTitle}
-                          onChange={(e) => setNewAchTitle(e.target.value)}
-                          placeholder="Juara / Nama Prestasi..."
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Tingkat Lomba"
-                          value={newAchLevel}
-                          onChange={(e) => setNewAchLevel(e.target.value)}
-                          placeholder="Tingkat (Kabupaten / Provinsi)"
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <button
-                          type="submit"
-                          className="w-full py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                        >
-                          Simpan Prestasi
-                        </button>
-                      </form>
-
-                      {/* Testimoni */}
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          if (!newTestiName.trim() || !newTestiQuote.trim()) {
-                            showError(
-                              'Mohon isi Nama Pemberi Testimoni dan Isi Kutipan terlebih dahulu.'
-                            );
-                            return;
-                          }
-                          await addTestimonialItem({
-                            authorName: newTestiName.trim(),
-                            roleLabel: newTestiRole,
-                            quote: newTestiQuote.trim(),
-                          });
-                          setNewTestiName('');
-                          setNewTestiQuote('');
-                          showToast('Testimoni berhasil dipublikasikan.');
-                        }}
-                        className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3"
-                      >
-                        <h4 className="text-xs font-extrabold text-[#102B3F]">
-                          Tambah Testimoni Resmi (Section 16)
-                        </h4>
-                        <input
-                          type="text"
-                          aria-label="Nama Pemberi Testimoni"
-                          value={newTestiName}
-                          onChange={(e) => setNewTestiName(e.target.value)}
-                          placeholder="Nama Siswa / Alumni / Wali..."
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Kutipan Testimoni"
-                          value={newTestiQuote}
-                          onChange={(e) => setNewTestiQuote(e.target.value)}
-                          placeholder="Isi pesan testimoni..."
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <button
-                          type="submit"
-                          className="w-full py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                        >
-                          Simpan Testimoni
-                        </button>
-                      </form>
-                    </div>
-                  </div>
+                  <CmsManagerPanel
+                    initialTab={requestedCmsTab || 'video'}
+                    onSuccessToast={showToast}
+                    onErrorToast={showError}
+                  />
                 )}
 
               {/* MODULE 2: MEDIA LIBRARY */}

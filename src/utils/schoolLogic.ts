@@ -548,3 +548,154 @@ export function formatIslamicWaTemplate(
   return tpl.buildMessage(params);
 }
 
+export interface VideoSourceInfo {
+  kind: 'empty' | 'iframe_embed' | 'direct_video' | 'external';
+  playableUrl: string;
+  providerLabel: string;
+  videoId?: string;
+  isEmbeddable: boolean;
+}
+
+/**
+ * Normalizes any video URL entered by Admin in CMS (YouTube watch/shorts/live/embed,
+ * youtu.be, Vimeo, Google Drive, direct MP4/WebM/Ogg, or data:video URI) into a
+ * browser-playable embed or <video> source without throwing on malformed input.
+ */
+export function parseVideoSource(rawUrl: string): VideoSourceInfo {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return {
+      kind: 'empty',
+      playableUrl: '',
+      providerLabel: 'Belum ada video disematkan',
+      isEmbeddable: false,
+    };
+  }
+
+  // Direct uploaded or encoded video file
+  if (/^data:video\//i.test(trimmed) || /^blob:/i.test(trimmed)) {
+    return {
+      kind: 'direct_video',
+      playableUrl: trimmed,
+      providerLabel: 'File Video Unggahan Langsung',
+      isEmbeddable: true,
+    };
+  }
+
+  // Try parsing as URL (allow missing protocol like youtube.com/... or youtu.be/...)
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const pathParts = parsed.pathname.split('/').filter(Boolean);
+
+    // Direct video file URL (.mp4, .webm, .ogg, .m4v)
+    if (/\.(mp4|webm|ogg|m4v)$/i.test(parsed.pathname)) {
+      return {
+        kind: 'direct_video',
+        playableUrl: candidate,
+        providerLabel: 'Video MP4 / WebM Langsung',
+        isEmbeddable: true,
+      };
+    }
+
+    // youtu.be/<id>
+    if (host === 'youtu.be' && pathParts[0]) {
+      const videoId = pathParts[0];
+      return {
+        kind: 'iframe_embed',
+        playableUrl: `https://www.youtube.com/embed/${videoId}?rel=0`,
+        providerLabel: 'YouTube (Auto-Embed)',
+        videoId,
+        isEmbeddable: true,
+      };
+    }
+
+    // youtube.com / m.youtube.com / youtube-nocookie.com
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
+      let videoId = '';
+      if (parsed.pathname === '/watch' || parsed.pathname === '/') {
+        videoId = parsed.searchParams.get('v') || '';
+      } else if (
+        pathParts[0] === 'embed' ||
+        pathParts[0] === 'shorts' ||
+        pathParts[0] === 'live' ||
+        pathParts[0] === 'v'
+      ) {
+        videoId = pathParts[1] || '';
+      }
+
+      if (videoId) {
+        const cleanHost =
+          host === 'youtube-nocookie.com' ? 'www.youtube-nocookie.com' : 'www.youtube.com';
+        return {
+          kind: 'iframe_embed',
+          playableUrl: `https://${cleanHost}/embed/${videoId}?rel=0`,
+          providerLabel: 'YouTube (Auto-Embed)',
+          videoId,
+          isEmbeddable: true,
+        };
+      }
+    }
+
+    // Vimeo: vimeo.com/<id> or player.vimeo.com/video/<id>
+    if (host === 'vimeo.com' && /^\d+$/.test(pathParts[0] || '')) {
+      return {
+        kind: 'iframe_embed',
+        playableUrl: `https://player.vimeo.com/video/${pathParts[0]}`,
+        providerLabel: 'Vimeo (Auto-Embed)',
+        videoId: pathParts[0],
+        isEmbeddable: true,
+      };
+    }
+    if (host === 'player.vimeo.com' && pathParts[0] === 'video' && pathParts[1]) {
+      return {
+        kind: 'iframe_embed',
+        playableUrl: candidate,
+        providerLabel: 'Vimeo Embed',
+        videoId: pathParts[1],
+        isEmbeddable: true,
+      };
+    }
+
+    // Google Drive file share -> preview
+    if (host === 'drive.google.com' && pathParts[0] === 'file' && pathParts[1] === 'd' && pathParts[2]) {
+      return {
+        kind: 'iframe_embed',
+        playableUrl: `https://drive.google.com/file/d/${pathParts[2]}/preview`,
+        providerLabel: 'Google Drive Video (Auto-Preview)',
+        videoId: pathParts[2],
+        isEmbeddable: true,
+      };
+    }
+
+    // Generic embed path
+    if (parsed.pathname.toLowerCase().includes('embed')) {
+      return {
+        kind: 'iframe_embed',
+        playableUrl: candidate,
+        providerLabel: 'Tautan Embed Eksternal',
+        isEmbeddable: true,
+      };
+    }
+
+    return {
+      kind: 'external',
+      playableUrl: candidate,
+      providerLabel: 'Tautan Video / Kanal Eksternal',
+      isEmbeddable: false,
+    };
+  } catch {
+    return {
+      kind: 'external',
+      playableUrl: trimmed,
+      providerLabel: 'Tautan Video Eksternal',
+      isEmbeddable: false,
+    };
+  }
+}

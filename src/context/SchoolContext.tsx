@@ -27,6 +27,7 @@ import {
   INITIAL_CMS_STATE,
   MadrasahCmsState,
   MadrasahPhotoAsset,
+  mergeCmsWithDefaults,
   NewsItem,
   CalendarAgendaItem,
   FacilityItem,
@@ -216,6 +217,8 @@ interface SchoolContextValue {
     updater: (prev: MadrasahCmsState) => MadrasahCmsState,
     sectionLabel?: string
   ) => Promise<void>;
+  resetCmsToDefault: () => Promise<void>;
+  importCmsJson: (raw: MadrasahCmsState) => Promise<void>;
   addMediaPhoto: (photo: Omit<MadrasahPhotoAsset, 'id' | 'dateAdded'>) => Promise<void>;
   deleteMediaPhoto: (id: string) => Promise<void>;
   addNewsItem: (news: Omit<NewsItem, 'id' | 'publishedAt'>) => Promise<void>;
@@ -958,18 +961,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cached = localStorage.getItem('mts_nu_ns_cms_v5');
       if (cached) {
         const parsed = JSON.parse(cached);
-        return {
-          ...INITIAL_CMS_STATE,
-          ...parsed,
-          schoolIdentity: {
-            ...INITIAL_CMS_STATE.schoolIdentity,
-            ...(parsed?.schoolIdentity || {}),
-          },
-          contact: {
-            ...INITIAL_CMS_STATE.contact,
-            ...(parsed?.contact || {}),
-          },
-        };
+        return mergeCmsWithDefaults(parsed);
       }
     } catch {
       // ignore storage error
@@ -1137,6 +1129,15 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // ignore
     }
+    if (cms.seo?.metaTitle) {
+      document.title = cms.seo.metaTitle;
+    }
+    if (cms.seo?.metaDescription) {
+      const descMeta = document.querySelector('meta[name="description"]');
+      if (descMeta) {
+        descMeta.setAttribute('content', cms.seo.metaDescription);
+      }
+    }
   }, [cms]);
 
   useEffect(() => {
@@ -1245,7 +1246,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (data?.payloadJson) {
             try {
               const parsed = JSON.parse(data.payloadJson);
-              setCms((prev) => ({ ...prev, ...parsed }));
+              setCms((prev) => mergeCmsWithDefaults({ ...prev, ...parsed }));
             } catch {
               // ignore malformed JSON
             }
@@ -1803,12 +1804,35 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updater: (prev: MadrasahCmsState) => MadrasahCmsState,
     sectionLabel = 'Pengaturan Umum'
   ) => {
-    let nextState = cms;
-    setCms((prev) => {
-      nextState = updater(prev);
-      return nextState;
-    });
+    const nextState = mergeCmsWithDefaults(updater(cms));
+    setCms(nextState);
+    try {
+      localStorage.setItem('mts_nu_ns_cms_v5', JSON.stringify(nextState));
+    } catch {
+      // ignore storage quota errors
+    }
     await persistCmsToFirestore(nextState, sectionLabel);
+  };
+
+  const resetCmsToDefault = async () => {
+    setCms(INITIAL_CMS_STATE);
+    try {
+      localStorage.setItem('mts_nu_ns_cms_v5', JSON.stringify(INITIAL_CMS_STATE));
+    } catch {
+      // ignore
+    }
+    await persistCmsToFirestore(INITIAL_CMS_STATE, 'Reset Default CMS');
+  };
+
+  const importCmsJson = async (raw: MadrasahCmsState) => {
+    const normalized = mergeCmsWithDefaults(raw);
+    setCms(normalized);
+    try {
+      localStorage.setItem('mts_nu_ns_cms_v5', JSON.stringify(normalized));
+    } catch {
+      // ignore
+    }
+    await persistCmsToFirestore(normalized, 'Import Konfigurasi JSON CMS');
   };
 
   const addMediaPhoto = async (photo: Omit<MadrasahPhotoAsset, 'id' | 'dateAdded'>) => {
@@ -2355,6 +2379,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         signInWithGoogle,
         signOutUser,
         updateCmsState,
+        resetCmsToDefault,
+        importCmsJson,
         addMediaPhoto,
         deleteMediaPhoto,
         addNewsItem,

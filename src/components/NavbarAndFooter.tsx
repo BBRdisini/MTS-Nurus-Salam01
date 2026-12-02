@@ -70,7 +70,7 @@ export const TopAndNavbar: React.FC = () => {
             </span>
             <span aria-hidden="true" className="text-white/30 hidden md:inline">·</span>
             <a
-              href="https://www.google.com/maps?q=-6.7542,110.8429"
+              href={cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="hidden sm:inline-flex items-center gap-1 text-white/85 hover:text-[#C8A44D] transition-colors"
@@ -141,7 +141,7 @@ export const TopAndNavbar: React.FC = () => {
             to="/"
             className="text-lg font-extrabold tracking-tight text-[#064D32] whitespace-nowrap shrink-0"
           >
-            MTs NU NURUSSALAM KUDUS
+            {cms.schoolIdentity.schoolName}
           </Link>
 
           {/* Zone 2: Navigation Links */}
@@ -396,7 +396,7 @@ export const FooterAndFloatingWA: React.FC = () => {
             {/* Col 1: Identity */}
             <div className="space-y-3">
               <div className="text-lg font-extrabold tracking-tight text-white">
-                MTs NU NURUSSALAM KUDUS
+                {cms.schoolIdentity.schoolName}
               </div>
               <p className="text-xs text-[#C8A44D] font-medium leading-relaxed">
                 {cms.schoolIdentity.fullAddress}
@@ -405,7 +405,7 @@ export const FooterAndFloatingWA: React.FC = () => {
                 NPSN: {cms.schoolIdentity.npsn} · Akreditasi {cms.schoolIdentity.accreditation} · Status {cms.schoolIdentity.schoolStatus} · Bentuk {cms.schoolIdentity.educationLevel}
               </p>
               <p className="text-sm text-white/80 leading-relaxed">
-                Lembaga pendidikan Islam tingkat Madrasah Tsanawiyah yang mengintegrasikan pembinaan akhlakul karimah, keunggulan akademik, dan literasi teknologi.
+                {cms.footer.description}
               </p>
             </div>
 
@@ -449,13 +449,13 @@ export const FooterAndFloatingWA: React.FC = () => {
                   WhatsApp Resmi: {cms.topBar.whatsappDisplay}
                 </p>
                 <a
-                  href="https://www.google.com/maps?q=-6.7542,110.8429"
+                  href={cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-xs text-[#C8A44D] hover:underline"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>Buka Lokasi Google Maps (-6.7542, 110.8429)</span>
+                  <span>Buka Lokasi Google Maps ({cms.contact.mapsEmbedQuery})</span>
                 </a>
                 <p className="text-xs text-white/70">
                   {cms.contact.operationalHours}
@@ -507,16 +507,16 @@ export const FooterAndFloatingWA: React.FC = () => {
                   to="/spmb"
                   className="inline-flex items-center justify-center w-full px-4 py-2.5 text-xs font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#b8933e] rounded-lg transition-colors"
                 >
-                  Pendaftaran Siswa Baru 2027/2028
+                  {cms.footer.ctaButtonText}
                 </Link>
               </div>
             </div>
           </div>
 
           <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
-            <p>© {new Date().getFullYear()} MTs NU NURUSSALAM KUDUS. Hak Cipta Dilindungi.</p>
+            <p>© {new Date().getFullYear()} {cms.footer.copyrightText}</p>
             <p>
-              NPSN {cms.schoolIdentity.npsn} · Akreditasi {cms.schoolIdentity.accreditation} · JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Gebog, Kudus
+              NPSN {cms.schoolIdentity.npsn} · Akreditasi {cms.schoolIdentity.accreditation} · {cms.schoolIdentity.fullAddress}
             </p>
           </div>
         </div>

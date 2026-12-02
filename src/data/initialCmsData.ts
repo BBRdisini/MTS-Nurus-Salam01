@@ -94,6 +94,16 @@ export interface SpmbWaveConfig {
   status: 'Dibuka' | 'Segera Dibuka' | 'Ditutup';
 }
 
+export interface VideoPlaylistItem {
+  id: string;
+  title: string;
+  category: string;
+  url: string;
+  thumbnailUrl: string;
+  duration?: string;
+  description?: string;
+}
+
 export interface MadrasahCmsState {
   topBar: {
     whatsappDisplay: string;
@@ -137,11 +147,17 @@ export interface MadrasahCmsState {
     isPlaceholder: boolean;
   };
   videoProfile: {
+    kicker: string;
     title: string;
     description: string;
+    primaryCtaText: string;
+    secondaryCtaText: string;
+    overlayTitle: string;
+    overlaySubtitle: string;
     youtubeChannelUrl: string;
     youtubeEmbedUrl: string;
     thumbnailUrl: string;
+    playlist: VideoPlaylistItem[];
   };
   programs: ProgramTabItem[];
   gallery: MadrasahPhotoAsset[];
@@ -162,6 +178,8 @@ export interface MadrasahCmsState {
   partners: PartnerItem[];
   testimonials: TestimonialItem[];
   schoolIdentity: {
+    schoolName: string;
+    shortTagline: string;
     npsn: string;
     npsnReferenceUrl: string;
     accreditation: string;
@@ -175,6 +193,33 @@ export interface MadrasahCmsState {
     mapsEmbedQuery: string;
     mapsDirectUrl?: string;
     operationalHours: string;
+  };
+  footer: {
+    description: string;
+    copyrightText: string;
+    ctaButtonText: string;
+  };
+  sectionHeadings: {
+    partnersKicker: string;
+    partnersTitle: string;
+    programsKicker: string;
+    programsTitle: string;
+    programsSubtitle: string;
+    galleryKicker: string;
+    galleryTitle: string;
+    facilitiesKicker: string;
+    facilitiesTitle: string;
+    facilitiesSubtitle: string;
+    achievementsKicker: string;
+    achievementsTitle: string;
+    newsKicker: string;
+    newsTitle: string;
+    announcementsKicker: string;
+    announcementsTitle: string;
+    testimonialsKicker: string;
+    testimonialsTitle: string;
+    contactKicker: string;
+    contactTitle: string;
   };
   seo: {
     metaTitle: string;
@@ -308,12 +353,19 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     isPlaceholder: true,
   },
   videoProfile: {
+    kicker: '04. Dokumentasi Audiovisual',
     title: 'Profil MTs NU NURUSSALAM KUDUS',
     description:
       'Kenali lebih dekat lingkungan, kegiatan, dan proses pembelajaran MTs NU NURUSSALAM KUDUS melalui kanal dokumentasi resmi madrasah.',
+    primaryCtaText: 'Kunjungi Kanal YouTube Resmi',
+    secondaryCtaText: 'Atur URL Video di CMS',
+    overlayTitle: 'Kanal YouTube Resmi: @officialnurussalamkudus1687',
+    overlaySubtitle:
+      'Klik tombol putar untuk melihat pratinjau kanal atau menyematkan URL video profil resmi melalui CMS.',
     youtubeChannelUrl: 'https://youtube.com/@officialnurussalamkudus1687?si=qTgd-p_ygyq4W5Uc',
     youtubeEmbedUrl: '',
     thumbnailUrl: INITIAL_MADRASAH_PHOTOS[3].url,
+    playlist: [],
   },
   programs: [
     {
@@ -608,6 +660,8 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   partners: [],
   testimonials: [],
   schoolIdentity: {
+    schoolName: 'MTs NU NURUSSALAM KUDUS',
+    shortTagline: 'Madrasah Tsanawiyah · Gebog, Kudus',
     npsn: '20364157',
     npsnReferenceUrl: 'https://referensi.data.kemdikbud.go.id/pendidikan/npsn/20364157',
     accreditation: 'A',
@@ -622,9 +676,118 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     mapsDirectUrl: 'https://www.google.com/maps?q=-6.7542,110.8429',
     operationalHours: 'Senin – Sabtu · 07.00 – 14.00 WIB (Atau sesuai ketetapan madrasah)',
   },
+  footer: {
+    description:
+      'Lembaga pendidikan Islam tingkat Madrasah Tsanawiyah yang mengintegrasikan pembinaan akhlakul karimah, keunggulan akademik, dan literasi teknologi.',
+    copyrightText: 'MTs NU NURUSSALAM KUDUS. Hak Cipta Dilindungi.',
+    ctaButtonText: 'Pendaftaran Siswa Baru 2027/2028',
+  },
+  sectionHeadings: {
+    partnersKicker: '03. Jejaring Kelembagaan',
+    partnersTitle: 'Mitra dan Kerja Sama',
+    programsKicker: '05. Kurikulum & Pengembangan Kompetensi',
+    programsTitle: 'Program Unggulan MTs NU NURUSSALAM KUDUS',
+    programsSubtitle:
+      'Pilih kategori program untuk melihat fokus materi pembelajaran, aktivitas pembiasaan, serta kompetensi yang dikembangkan. Seluruh rincian dapat disesuaikan oleh Admin Madrasah.',
+    galleryKicker: '06. Dokumentasi Autentik Madrasah',
+    galleryTitle: 'Galeri Kegiatan',
+    facilitiesKicker: '07. Sarana & Prasarana Pendidikan',
+    facilitiesTitle: 'Fasilitas Madrasah',
+    facilitiesSubtitle:
+      'Menampilkan fasilitas yang telah terdokumentasi secara autentik. Fasilitas tambahan dapat ditambahkan oleh Admin Madrasah melalui CMS.',
+    achievementsKicker: '08. Rekam Jejak Akademik & Non-Akademik',
+    achievementsTitle: 'Prestasi Siswa',
+    newsKicker: '09. Kabar Madrasah & Agenda Akademik',
+    newsTitle: 'Berita dan Kalender Pendidikan',
+    announcementsKicker: '10. Informasi Resmi Madrasah',
+    announcementsTitle: 'Pengumuman Penting',
+    testimonialsKicker: '11. Suara Keluarga Besar Madrasah',
+    testimonialsTitle: 'Testimoni Siswa, Alumni, dan Wali Murid',
+    contactKicker: '12. Hubungi Kami & Peta Lokasi',
+    contactTitle: 'Kontak dan Lokasi MTs NU NURUSSALAM KUDUS',
+  },
   seo: {
     metaTitle: 'MTs NU NURUSSALAM KUDUS — Portal Resmi & Sistem Informasi Madrasah',
     metaDescription:
       'Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS (NPSN: 20364157, Akreditasi A), Jl. Raya Besito No. 47 A, Gebog, Kudus, Jawa Tengah.',
   },
 };
+
+export function mergeCmsWithDefaults(raw: Partial<MadrasahCmsState> | null | undefined): MadrasahCmsState {
+  if (!raw || typeof raw !== 'object') {
+    return INITIAL_CMS_STATE;
+  }
+  return {
+    ...INITIAL_CMS_STATE,
+    ...raw,
+    topBar: {
+      ...INITIAL_CMS_STATE.topBar,
+      ...(raw.topBar || {}),
+    },
+    hero: {
+      ...INITIAL_CMS_STATE.hero,
+      ...(raw.hero || {}),
+    },
+    about: {
+      ...INITIAL_CMS_STATE.about,
+      ...(raw.about || {}),
+    },
+    visionMission: {
+      ...INITIAL_CMS_STATE.visionMission,
+      ...(raw.visionMission || {}),
+    },
+    videoProfile: {
+      ...INITIAL_CMS_STATE.videoProfile,
+      ...(raw.videoProfile || {}),
+      playlist: Array.isArray(raw.videoProfile?.playlist)
+        ? raw.videoProfile.playlist
+        : INITIAL_CMS_STATE.videoProfile.playlist,
+    },
+    spmbConfig: {
+      ...INITIAL_CMS_STATE.spmbConfig,
+      ...(raw.spmbConfig || {}),
+      waves: Array.isArray(raw.spmbConfig?.waves)
+        ? raw.spmbConfig.waves
+        : INITIAL_CMS_STATE.spmbConfig.waves,
+    },
+    schoolIdentity: {
+      ...INITIAL_CMS_STATE.schoolIdentity,
+      ...(raw.schoolIdentity || {}),
+    },
+    contact: {
+      ...INITIAL_CMS_STATE.contact,
+      ...(raw.contact || {}),
+    },
+    footer: {
+      ...INITIAL_CMS_STATE.footer,
+      ...(raw.footer || {}),
+    },
+    sectionHeadings: {
+      ...INITIAL_CMS_STATE.sectionHeadings,
+      ...(raw.sectionHeadings || {}),
+    },
+    seo: {
+      ...INITIAL_CMS_STATE.seo,
+      ...(raw.seo || {}),
+    },
+    statistics: Array.isArray(raw.statistics) ? raw.statistics : INITIAL_CMS_STATE.statistics,
+    programs: Array.isArray(raw.programs) ? raw.programs : INITIAL_CMS_STATE.programs,
+    gallery: Array.isArray(raw.gallery) ? raw.gallery : INITIAL_CMS_STATE.gallery,
+    facilities: Array.isArray(raw.facilities) ? raw.facilities : INITIAL_CMS_STATE.facilities,
+    achievements: Array.isArray(raw.achievements)
+      ? raw.achievements
+      : INITIAL_CMS_STATE.achievements,
+    news: Array.isArray(raw.news) ? raw.news : INITIAL_CMS_STATE.news,
+    calendarAgendas: Array.isArray(raw.calendarAgendas)
+      ? raw.calendarAgendas
+      : INITIAL_CMS_STATE.calendarAgendas,
+    announcements: Array.isArray(raw.announcements)
+      ? raw.announcements
+      : INITIAL_CMS_STATE.announcements,
+    partners: Array.isArray(raw.partners) ? raw.partners : INITIAL_CMS_STATE.partners,
+    testimonials: Array.isArray(raw.testimonials)
+      ? raw.testimonials
+      : INITIAL_CMS_STATE.testimonials,
+  };
+}
+

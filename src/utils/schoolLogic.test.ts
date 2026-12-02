@@ -219,3 +219,33 @@ test('formatFonnteNotificationMessage and formatIslamicWaTemplate generate polit
   assert.ok(islamicMsg.includes('Muhammad Zidan Al-Faruq'));
 });
 
+test('parseVideoSource converts YouTube watch, shorts, youtu.be, Vimeo, Google Drive, and direct MP4 URLs safely', async () => {
+  const { parseVideoSource } = await import('./schoolLogic');
+
+  assert.equal(parseVideoSource('').kind, 'empty');
+
+  const ytWatch = parseVideoSource('https://www.youtube.com/watch?v=abc123XYZ&t=10s');
+  assert.equal(ytWatch.kind, 'iframe_embed');
+  assert.equal(ytWatch.videoId, 'abc123XYZ');
+  assert.equal(ytWatch.playableUrl, 'https://www.youtube.com/embed/abc123XYZ?rel=0');
+
+  const ytShortLink = parseVideoSource('https://youtu.be/xyz789LMN?si=test');
+  assert.equal(ytShortLink.kind, 'iframe_embed');
+  assert.equal(ytShortLink.playableUrl, 'https://www.youtube.com/embed/xyz789LMN?rel=0');
+
+  const ytShorts = parseVideoSource('https://www.youtube.com/shorts/short999');
+  assert.equal(ytShorts.kind, 'iframe_embed');
+  assert.equal(ytShorts.playableUrl, 'https://www.youtube.com/embed/short999?rel=0');
+
+  const vimeo = parseVideoSource('https://vimeo.com/76979871');
+  assert.equal(vimeo.kind, 'iframe_embed');
+  assert.equal(vimeo.playableUrl, 'https://player.vimeo.com/video/76979871');
+
+  const gdrive = parseVideoSource('https://drive.google.com/file/d/1AbCdEfGh/view?usp=sharing');
+  assert.equal(gdrive.kind, 'iframe_embed');
+  assert.equal(gdrive.playableUrl, 'https://drive.google.com/file/d/1AbCdEfGh/preview');
+
+  const mp4 = parseVideoSource('https://cdn.example.com/profil-madrasah.mp4?v=1');
+  assert.equal(mp4.kind, 'direct_video');
+  assert.equal(mp4.isEmbeddable, true);
+});
