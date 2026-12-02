@@ -249,3 +249,36 @@ test('parseVideoSource converts YouTube watch, shorts, youtu.be, Vimeo, Google D
   assert.equal(mp4.kind, 'direct_video');
   assert.equal(mp4.isEmbeddable, true);
 });
+
+test('filterStudentsByQuery and findExactStudentByQuery locate students quickly by NISN or Name', async () => {
+  const { filterStudentsByQuery, findExactStudentByQuery } = await import('./schoolLogic');
+
+  const sampleStudents = [
+    { id: '1', nisn: '0128391001', fullName: 'Muhammad Zidan Al-Faruq', className: 'VII-A', parentName: 'H. Ahmad Syafi’i' },
+    { id: '2', nisn: '0128391002', fullName: 'Aisyah Nurul Izzah', className: 'VII-A', parentName: 'Ibu Siti Aminah' },
+    { id: '3', nisn: '0128391004', fullName: 'Nabila Zahra Khairunnisa', className: 'VII-A', parentName: 'Bpk. H. Lukman Hakim' },
+  ];
+
+  // Exact NISN auto-resolution
+  const byNisn = findExactStudentByQuery(sampleStudents, '0128391004');
+  assert.equal(byNisn?.fullName, 'Nabila Zahra Khairunnisa');
+
+  // Exact Name resolution (case-insensitive)
+  const byName = findExactStudentByQuery(sampleStudents, 'aisyah nurul izzah');
+  assert.equal(byName?.nisn, '0128391002');
+
+  // Partial NISN prioritizes exact/prefix matches cleanly
+  const filteredNisn = filterStudentsByQuery(sampleStudents, '0128391001');
+  assert.equal(filteredNisn[0].nisn, '0128391001');
+
+  // Partial Name search
+  const filteredName = filterStudentsByQuery(sampleStudents, 'Zidan');
+  assert.equal(filteredName.length, 1);
+  assert.equal(filteredName[0].nisn, '0128391001');
+
+  // Unknown query returns empty
+  const unknown = filterStudentsByQuery(sampleStudents, '9999999999');
+  assert.equal(unknown.length, 0);
+  assert.equal(findExactStudentByQuery(sampleStudents, 'Zidan'), undefined);
+});
+

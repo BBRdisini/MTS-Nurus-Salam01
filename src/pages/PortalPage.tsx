@@ -49,6 +49,7 @@ import {
   WhatsappContactTarget,
 } from '../components/WhatsappContactModal';
 import { CmsManagerPanel, CmsSubTab } from '../components/CmsManagerPanel';
+import { StudentQuickPicker } from '../components/StudentQuickPicker';
 
 const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; desc: string }> = {
   super_admin: {
@@ -166,7 +167,7 @@ export const PortalPage: React.FC = () => {
   const [regWhatsapp, setRegWhatsapp] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState<UserRole>('wali_murid');
-  const [regLinkedNisn, setRegLinkedNisn] = useState(students[0]?.nisn || '0128391001');
+  const [regLinkedNisn, setRegLinkedNisn] = useState('');
   const [showAdminAddAccountForm, setShowAdminAddAccountForm] = useState(false);
 
   // Password visibility & edit states for Super Admin & Admin Madrasah
@@ -352,6 +353,7 @@ export const PortalPage: React.FC = () => {
       setRegEmail('');
       setRegWhatsapp('');
       setRegPassword('');
+      setRegLinkedNisn('');
     } else {
       showError(res.message);
     }
@@ -899,25 +901,19 @@ export const PortalPage: React.FC = () => {
                     </div>
 
                     {(regRole === 'wali_murid' || regRole === 'siswa') && (
-                      <div>
+                      <div className="sm:col-span-2">
                         <label
                           htmlFor="reg-linked-nisn"
                           className="block text-xs font-bold text-[#102B3F] mb-1"
                         >
-                          Hubungkan dengan Anak Didik / Siswa (NISN) *
+                          Hubungkan dengan Anak Didik / Siswa (Ketik No. NISN atau Nama) *
                         </label>
-                        <select
+                        <StudentQuickPicker
                           id="reg-linked-nisn"
-                          value={regLinkedNisn}
-                          onChange={(e) => setRegLinkedNisn(e.target.value)}
-                          className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
-                        >
-                          {students.map((s) => (
-                            <option key={s.id} value={s.nisn}>
-                              {s.fullName} — Kelas {s.className} (NISN: {s.nisn})
-                            </option>
-                          ))}
-                        </select>
+                          students={students}
+                          selectedNisn={regLinkedNisn}
+                          onSelectNisn={setRegLinkedNisn}
+                        />
                       </div>
                     )}
                   </div>
@@ -1448,6 +1444,7 @@ export const PortalPage: React.FC = () => {
                               setRegEmail('');
                               setRegWhatsapp('');
                               setRegPassword('');
+                              setRegLinkedNisn('');
                               setShowAdminAddAccountForm(false);
                             } else {
                               showError(res.message);
@@ -1524,17 +1521,14 @@ export const PortalPage: React.FC = () => {
                               <option value="admin_madrasah">Admin Madrasah</option>
                             </select>
                             {(regRole === 'wali_murid' || regRole === 'siswa') && (
-                              <select
-                                value={regLinkedNisn}
-                                onChange={(e) => setRegLinkedNisn(e.target.value)}
-                                className="px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
-                              >
-                                {students.map((s) => (
-                                  <option key={s.id} value={s.nisn}>
-                                    {s.fullName} ({s.nisn})
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="sm:col-span-3">
+                                <StudentQuickPicker
+                                  students={students}
+                                  selectedNisn={regLinkedNisn}
+                                  onSelectNisn={setRegLinkedNisn}
+                                  placeholder="Ketik No. NISN atau Nama anak didik untuk dihubungkan..."
+                                />
+                              </div>
                             )}
                           </div>
                           <div className="flex justify-end gap-2">
@@ -1649,20 +1643,16 @@ export const PortalPage: React.FC = () => {
                                   htmlFor="edit-acc-nisn"
                                   className="block text-xs font-bold text-[#102B3F] mb-1"
                                 >
-                                  NISN Siswa / Anak Didik Terhubung
+                                  NISN / Nama Siswa Terhubung
                                 </label>
-                                <select
+                                <StudentQuickPicker
                                   id="edit-acc-nisn"
-                                  value={editLinkedNisnInput}
-                                  onChange={(e) => setEditLinkedNisnInput(e.target.value)}
-                                  className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg"
-                                >
-                                  {students.map((s) => (
-                                    <option key={s.id} value={s.nisn}>
-                                      {s.fullName} ({s.nisn})
-                                    </option>
-                                  ))}
-                                </select>
+                                  students={students}
+                                  selectedNisn={editLinkedNisnInput}
+                                  onSelectNisn={setEditLinkedNisnInput}
+                                  placeholder="Ketik NISN / Nama siswa..."
+                                  compact
+                                />
                               </div>
                             )}
                           </div>

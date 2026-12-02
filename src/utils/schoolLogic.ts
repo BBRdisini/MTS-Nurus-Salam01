@@ -699,3 +699,75 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
     };
   }
 }
+
+export interface SearchableStudentItem {
+  id: string;
+  nisn: string;
+  fullName: string;
+  className: string;
+  parentName?: string;
+}
+
+/**
+ * Searches students quickly by NISN, full name, class name, or parent name.
+ * Prioritizes exact NISN match and prefix matches for fast lookup.
+ */
+export function filterStudentsByQuery<T extends SearchableStudentItem>(
+  students: T[],
+  rawQuery: string,
+  limit = 12
+): T[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) {
+    return students.slice(0, limit);
+  }
+
+  const scored: Array<{ student: T; score: number }> = [];
+  for (const s of students) {
+    const nisn = s.nisn.trim().toLowerCase();
+    const name = s.fullName.trim().toLowerCase();
+    const cls = s.className.trim().toLowerCase();
+    const parent = (s.parentName || '').trim().toLowerCase();
+
+    if (nisn === q) {
+      scored.push({ student: s, score: 100 });
+    } else if (nisn.startsWith(q)) {
+      scored.push({ student: s, score: 85 });
+    } else if (name === q) {
+      scored.push({ student: s, score: 80 });
+    } else if (name.startsWith(q)) {
+      scored.push({ student: s, score: 70 });
+    } else if (name.includes(q)) {
+      scored.push({ student: s, score: 55 });
+    } else if (nisn.includes(q)) {
+      scored.push({ student: s, score: 50 });
+    } else if (cls.includes(q) || parent.includes(q)) {
+      scored.push({ student: s, score: 30 });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.student.fullName.localeCompare(b.student.fullName));
+  return scored.slice(0, limit).map((item) => item.student);
+}
+
+/**
+ * Resolves an unambiguous student match when the user types an exact NISN
+ * or an exact unique full name.
+ */
+export function findExactStudentByQuery<T extends SearchableStudentItem>(
+  students: T[],
+  rawQuery: string
+): T | undefined {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return undefined;
+
+  const exactNisn = students.find((s) => s.nisn.trim().toLowerCase() === q);
+  if (exactNisn) return exactNisn;
+
+  const exactNameMatches = students.filter((s) => s.fullName.trim().toLowerCase() === q);
+  if (exactNameMatches.length === 1) {
+    return exactNameMatches[0];
+  }
+  return undefined;
+}
+
