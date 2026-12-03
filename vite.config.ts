@@ -12,12 +12,21 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'favicon.ico',
+          'favicon-32x32.png',
+          'logo-madrasah.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'MTs Nurus Salam Kudus — Sistem Informasi Madrasah',
-          short_name: 'NurusSalam',
-          description: 'Website Resmi, SPMB Online 2027/2028, dan Sistem Informasi Akademik Terpadu MTs Nurus Salam Kudus.',
+          name: 'MTs NU NURUSSALAM KUDUS — Portal Resmi Madrasah',
+          short_name: 'MTs NU Kudus',
+          description:
+            'Website Resmi, SPMB Online 2027/2028, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS.',
           theme_color: '#087A48',
           background_color: '#F5F7F5',
           display: 'standalone',
@@ -41,6 +50,34 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'SPMB Online 2027/2028',
+              short_name: 'SPMB 2027',
+              description: 'Formulir pendaftaran siswa baru MTs NU NURUSSALAM KUDUS',
+              url: '/spmb',
+              icons: [
+                {
+                  src: '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Portal & SIAKAD',
+              short_name: 'Portal',
+              description: 'Portal akademik guru, siswa, wali murid, dan admin',
+              url: '/portal',
+              icons: [
+                {
+                  src: '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
             },
           ],
         },

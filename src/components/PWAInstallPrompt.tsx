@@ -91,14 +91,21 @@ export const PWAInstallButton: React.FC = () => {
           aria-labelledby="pwa-guide-title"
         >
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl border border-slate-200 text-[#102B3F]">
-            <div className="flex items-center justify-between mb-3">
-              <h3 id="pwa-guide-title" className="text-base font-bold">
-                Pasang Aplikasi MTs NU NURUSSALAM KUDUS
-              </h3>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo-madrasah.png"
+                  alt="Ikon Aplikasi MTs NU NURUSSALAM KUDUS"
+                  className="w-11 h-11 object-contain shrink-0"
+                />
+                <h3 id="pwa-guide-title" className="text-base font-bold leading-snug">
+                  Pasang Aplikasi MTs NU NURUSSALAM KUDUS
+                </h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="p-1 text-slate-500 hover:text-slate-800 rounded-md"
+                className="p-1 text-slate-500 hover:text-slate-800 rounded-md shrink-0"
                 aria-label="Tutup panduan instalasi"
               >
                 <X className="w-4 h-4" />

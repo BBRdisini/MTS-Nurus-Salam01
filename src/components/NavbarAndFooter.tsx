@@ -142,12 +142,17 @@ export const TopAndNavbar: React.FC = () => {
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Wordmark */}
+          {/* Zone 1: Brand Wordmark & Official Emblem */}
           <Link
             to="/"
-            className="text-lg font-extrabold tracking-tight text-[#064D32] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#064D32] whitespace-nowrap shrink-0"
           >
-            {cms.schoolIdentity.schoolName}
+            <img
+              src="/logo-madrasah.png"
+              alt="Logo Resmi MTs NU NURUSSALAM KUDUS"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <span>{cms.schoolIdentity.schoolName}</span>
           </Link>
 
           {/* Zone 2: Navigation Links */}
@@ -401,8 +406,15 @@ export const FooterAndFloatingWA: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
             {/* Col 1: Identity */}
             <div className="space-y-3">
-              <div className="text-lg font-extrabold tracking-tight text-white">
-                {cms.schoolIdentity.schoolName}
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo-madrasah.png"
+                  alt="Logo Resmi MTs NU NURUSSALAM KUDUS"
+                  className="w-11 h-11 object-contain shrink-0"
+                />
+                <div className="text-lg font-extrabold tracking-tight text-white">
+                  {cms.schoolIdentity.schoolName}
+                </div>
               </div>
               <p className="text-xs text-[#C8A44D] font-medium leading-relaxed">
                 {cms.schoolIdentity.fullAddress}
