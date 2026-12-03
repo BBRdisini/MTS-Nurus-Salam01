@@ -32,6 +32,7 @@ export default defineConfig(() => {
           display: 'standalone',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -117,6 +118,7 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
+          navigateFallback: 'index.html',
           type: 'module',
         },
       }),

@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
-import { PWAInstallButton } from './PWAInstallPrompt';
+import { MobileInstallBanner, PWAInstallButton } from './PWAInstallPrompt';
 import {
   FacebookIcon,
   InstagramIcon,
@@ -141,18 +141,18 @@ export const TopAndNavbar: React.FC = () => {
             : 'bg-white border-slate-200/80'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 lg:gap-8">
           {/* Zone 1: Brand Wordmark & Official Emblem */}
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#064D32] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 sm:gap-2.5 text-sm sm:text-lg font-extrabold tracking-tight text-[#064D32] min-w-0"
           >
             <img
               src="/logo-madrasah.png"
               alt="Logo Resmi MTs NU NURUSSALAM KUDUS"
-              className="w-9 h-9 object-contain shrink-0"
+              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
             />
-            <span>{cms.schoolIdentity.schoolName}</span>
+            <span className="truncate">{cms.schoolIdentity.schoolName}</span>
           </Link>
 
           {/* Zone 2: Navigation Links */}
@@ -388,9 +388,16 @@ export const TopAndNavbar: React.FC = () => {
                 Daftar SPMB 2027/2028
               </Link>
             </div>
+            <div className="pt-1">
+              <PWAInstallButton
+                variant="drawer"
+                onAfterClick={() => setMobileMenuOpen(false)}
+              />
+            </div>
           </div>
         )}
       </header>
+      <MobileInstallBanner />
     </div>
   );
 };

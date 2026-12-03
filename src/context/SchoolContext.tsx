@@ -39,10 +39,15 @@ import {
 import {
   AccountApprovalStatus,
   calculateFinalGrade,
+  canAccessSuperAdminTools,
   canManageAccountAndPassword,
+  DEFAULT_SITE_MAINTENANCE,
   formatFonnteNotificationMessage,
   generateSpmbRegNumber,
+  LoginActivityRecord,
+  LoginAttemptStatus,
   NewAccountRegistrationInput,
+  SiteMaintenanceConfig,
   SpmbFormInput,
   UserRole,
 } from '../utils/schoolLogic';
@@ -175,8 +180,17 @@ interface SchoolContextValue {
   subjects: SubjectRecord[];
   grades: StudentGradeRecord[];
   auditLogs: AuditLogEntry[];
+  siteControl: SiteMaintenanceConfig;
+  loginActivities: LoginActivityRecord[];
   setActiveRole: (role: UserRole) => void;
   setVerifiedChildNisn: (nisn: string) => void;
+  updateSiteControl: (
+    patch: Partial<SiteMaintenanceConfig>
+  ) => Promise<{ ok: boolean; message: string }>;
+  applySuperAdminJsonImport: (
+    parsed: Record<string, unknown>
+  ) => Promise<{ ok: boolean; message: string }>;
+  clearLoginActivities: () => { ok: boolean; message: string };
   loginWithCredentials: (identifier: string, password: string) => {
     ok: boolean;
     message: string;
@@ -1123,6 +1137,31 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     },
   ]);
 
+  const [siteControl, setSiteControl] = useState<SiteMaintenanceConfig>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_site_control_v1');
+      if (cached) {
+        return { ...DEFAULT_SITE_MAINTENANCE, ...JSON.parse(cached) };
+      }
+    } catch {
+      // ignore
+    }
+    return { ...DEFAULT_SITE_MAINTENANCE };
+  });
+
+  const [loginActivities, setLoginActivities] = useState<LoginActivityRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('mts_nu_ns_login_logs_v1');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
   useEffect(() => {
     try {
       localStorage.setItem('mts_nu_ns_cms_v5', JSON.stringify(cms));
@@ -1208,6 +1247,25 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [grades]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('mts_nu_ns_site_control_v1', JSON.stringify(siteControl));
+    } catch {
+      // ignore
+    }
+  }, [siteControl]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'mts_nu_ns_login_logs_v1',
+        JSON.stringify(loginActivities.slice(0, 200))
+      );
+    } catch {
+      // ignore
+    }
+  }, [loginActivities]);
+
   // Listen to Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -1255,6 +1313,32 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
       (err) => {
         console.warn('CMS snapshot notice:', err.message);
+      }
+    );
+    return () => unsub();
+  }, [authReady]);
+
+  // Sync public site maintenance status from Firestore /cms_settings/site_status
+  useEffect(() => {
+    if (!authReady) return;
+    const statusRef = doc(db, 'cms_settings', 'site_status');
+    const unsub = onSnapshot(
+      statusRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data?.payloadJson) {
+            try {
+              const parsed = JSON.parse(data.payloadJson);
+              setSiteControl((prev) => ({ ...prev, ...parsed }));
+            } catch {
+              // ignore malformed JSON
+            }
+          }
+        }
+      },
+      (err) => {
+        console.warn('Site status snapshot notice:', err.message);
       }
     );
     return () => unsub();
@@ -1341,6 +1425,61 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAuditLogs((prev) => [newLog, ...prev]);
   };
 
+  const detectDeviceSummary = () => {
+    if (typeof navigator === 'undefined') return 'Browser Portal';
+    const ua = navigator.userAgent || '';
+    const isAndroid = /Android/i.test(ua);
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const browser = /Edg/i.test(ua)
+      ? 'Edge'
+      : /Chrome/i.test(ua)
+      ? 'Chrome'
+      : /Firefox/i.test(ua)
+      ? 'Firefox'
+      : /Safari/i.test(ua)
+      ? 'Safari'
+      : 'Browser';
+    if (isAndroid) return `Android · ${browser}`;
+    if (isIos) return `iOS · ${browser}`;
+    return `Desktop · ${browser}`;
+  };
+
+  const appendLoginActivity = (params: {
+    identifierUsed: string;
+    matchedAccountId?: string;
+    matchedUsername?: string;
+    matchedFullName?: string;
+    role?: UserRole;
+    status: LoginAttemptStatus;
+    method: LoginActivityRecord['method'];
+    reason: string;
+  }) => {
+    const now = new Date();
+    const record: LoginActivityRecord = {
+      id: `login-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      identifierUsed: params.identifierUsed || '-',
+      matchedAccountId: params.matchedAccountId,
+      matchedUsername: params.matchedUsername,
+      matchedFullName: params.matchedFullName,
+      role: params.role,
+      status: params.status,
+      method: params.method,
+      reason: params.reason,
+      timestamp:
+        now.toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }) + ' WIB',
+      isoTimestamp: now.toISOString(),
+      deviceInfo: detectDeviceSummary(),
+    };
+    setLoginActivities((prev) => [record, ...prev].slice(0, 200));
+  };
+
   const setActiveRole = (role: UserRole) => {
     setActiveRoleState(role);
     const matchingApproved = userAccounts.find(
@@ -1367,10 +1506,98 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         acc.username.toLowerCase() === cleanId || acc.email.toLowerCase() === cleanId
     );
 
-    if (!account || account.password !== password) {
+    if (!account) {
+      appendLoginActivity({
+        identifierUsed: identifier.trim(),
+        status: 'failed_unknown',
+        method: 'Kredensial Portal',
+        reason: 'Percobaan masuk dengan username/email yang tidak terdaftar.',
+      });
+      appendAuditLog(
+        'AUTH_LOGIN_UNKNOWN_USER',
+        identifier.trim() || 'unknown',
+        `Percobaan login gagal: identitas "${identifier.trim()}" tidak ditemukan di database akun.`,
+        'RBAC Auth'
+      );
       return {
         ok: false,
         message: 'Username/Email atau Password tidak sesuai. Silakan periksa kembali.',
+      };
+    }
+
+    if (account.password !== password) {
+      appendLoginActivity({
+        identifierUsed: identifier.trim(),
+        matchedAccountId: account.id,
+        matchedUsername: account.username,
+        matchedFullName: account.fullName,
+        role: account.role,
+        status: 'failed_password',
+        method: 'Kredensial Portal',
+        reason: 'Percobaan masuk dengan password salah.',
+      });
+      appendAuditLog(
+        'AUTH_LOGIN_WRONG_PASSWORD',
+        account.username,
+        `Percobaan login gagal untuk akun ${account.fullName} (${account.username}): password tidak sesuai.`,
+        'RBAC Auth'
+      );
+      return {
+        ok: false,
+        message: 'Username/Email atau Password tidak sesuai. Silakan periksa kembali.',
+      };
+    }
+
+    if (
+      siteControl.isMaintenanceMode &&
+      siteControl.blockNonSuperAdminPortalLogin &&
+      account.role !== 'super_admin'
+    ) {
+      appendLoginActivity({
+        identifierUsed: identifier.trim(),
+        matchedAccountId: account.id,
+        matchedUsername: account.username,
+        matchedFullName: account.fullName,
+        role: account.role,
+        status: 'blocked_maintenance',
+        method: 'Kredensial Portal',
+        reason: 'Diblokir sementara karena Mode Pemeliharaan Super Admin sedang aktif.',
+      });
+      appendAuditLog(
+        'AUTH_LOGIN_BLOCKED_MAINTENANCE',
+        account.username,
+        `Akses masuk ${account.fullName} (${account.role}) ditahan sementara selama Mode Pemeliharaan aktif.`,
+        'RBAC Auth'
+      );
+      return {
+        ok: false,
+        message:
+          'Portal sedang dinonaktifkan sementara untuk pemeliharaan oleh Super Admin. Hanya Super Admin yang dapat masuk saat ini.',
+      };
+    }
+
+    if (account.approvalStatus === 'rejected') {
+      appendLoginActivity({
+        identifierUsed: identifier.trim(),
+        matchedAccountId: account.id,
+        matchedUsername: account.username,
+        matchedFullName: account.fullName,
+        role: account.role,
+        status: 'rejected_account',
+        method: 'Kredensial Portal',
+        reason: 'Akun berstatus REJECTED (ditolak oleh Admin Madrasah).',
+      });
+      appendAuditLog(
+        'AUTH_LOGIN_REJECTED_ACCOUNT',
+        account.username,
+        `Percobaan masuk oleh akun berstatus REJECTED: ${account.fullName} (${account.username}).`,
+        'RBAC Auth'
+      );
+      return {
+        ok: false,
+        account,
+        message:
+          'Permohonan akun Anda ditolak oleh Admin Madrasah. Hubungi Tata Usaha untuk informasi lebih lanjut.',
       };
     }
 
@@ -1381,14 +1608,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setVerifiedChildNisn(account.linkedNisn);
     }
 
-    appendAuditLog(
-      'AUTH_PORTAL_LOGIN',
-      account.username,
-      `Login akun ${account.fullName} (${account.role.toUpperCase()}) — Status: ${account.approvalStatus.toUpperCase()}`,
-      'RBAC Auth'
-    );
-
     if (account.approvalStatus === 'pending') {
+      appendLoginActivity({
+        identifierUsed: identifier.trim(),
+        matchedAccountId: account.id,
+        matchedUsername: account.username,
+        matchedFullName: account.fullName,
+        role: account.role,
+        status: 'pending_account',
+        method: 'Kredensial Portal',
+        reason: 'Autentikasi valid, akun berstatus PENDING menunggu persetujuan Admin.',
+      });
+      appendAuditLog(
+        'AUTH_PORTAL_LOGIN_PENDING',
+        account.username,
+        `Login akun PENDING ${account.fullName} (${account.role.toUpperCase()}).`,
+        'RBAC Auth'
+      );
       return {
         ok: true,
         account,
@@ -1397,14 +1633,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
-    if (account.approvalStatus === 'rejected') {
-      return {
-        ok: false,
-        account,
-        message:
-          'Permohonan akun Anda ditolak oleh Admin Madrasah. Hubungi Tata Usaha untuk informasi lebih lanjut.',
-      };
-    }
+    appendLoginActivity({
+      identifierUsed: identifier.trim(),
+      matchedAccountId: account.id,
+      matchedUsername: account.username,
+      matchedFullName: account.fullName,
+      role: account.role,
+      status: 'success',
+      method: 'Kredensial Portal',
+      reason: 'Berhasil login dan mengakses workspace sesuai hak akses.',
+    });
+
+    appendAuditLog(
+      'AUTH_PORTAL_LOGIN',
+      account.username,
+      `Login akun ${account.fullName} (${account.role.toUpperCase()}) — Status: ${account.approvalStatus.toUpperCase()}`,
+      'RBAC Auth'
+    );
 
     return {
       ok: true,
@@ -1460,6 +1705,17 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (newAcc.linkedNisn) {
       setVerifiedChildNisn(newAcc.linkedNisn);
     }
+
+    appendLoginActivity({
+      identifierUsed: newAcc.username,
+      matchedAccountId: newAcc.id,
+      matchedUsername: newAcc.username,
+      matchedFullName: newAcc.fullName,
+      role: newAcc.role,
+      status: 'pending_account',
+      method: 'Pendaftaran Akun',
+      reason: 'Pendaftaran akun baru diajukan (otomatis status PENDING).',
+    });
 
     appendAuditLog(
       'AUTH_REGISTER_PENDING',
@@ -1717,6 +1973,15 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const isSuper = cred.user.email === 'kg18rn@gmail.com';
         const assignedRole: UserRole = isSuper ? 'super_admin' : 'wali_murid';
         setActiveRole(assignedRole);
+        appendLoginActivity({
+          identifierUsed: cred.user.email || cred.user.uid,
+          matchedUsername: cred.user.email || undefined,
+          matchedFullName: cred.user.displayName || undefined,
+          role: assignedRole,
+          status: 'success',
+          method: 'Google Auth',
+          reason: 'Login berhasil menggunakan Google Authentication.',
+        });
         appendAuditLog(
           'AUTH_GOOGLE_LOGIN',
           cred.user.uid,
@@ -1739,6 +2004,16 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setLoggedInAccount(fallbackAdmin);
       setActiveRoleState(fallbackAdmin.role);
       setActiveApprovalStatus('approved');
+      appendLoginActivity({
+        identifierUsed: fallbackAdmin.email,
+        matchedAccountId: fallbackAdmin.id,
+        matchedUsername: fallbackAdmin.username,
+        matchedFullName: fallbackAdmin.fullName,
+        role: fallbackAdmin.role,
+        status: 'success',
+        method: 'Google Auth',
+        reason: 'Sesi Google Workspace diaktifkan untuk Super Admin.',
+      });
       appendAuditLog(
         'AUTH_GOOGLE_SESSION',
         fallbackAdmin.username,
@@ -2348,6 +2623,158 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
+  const updateSiteControl: SchoolContextValue['updateSiteControl'] = async (patch) => {
+    if (!canAccessSuperAdminTools(activeRole, activeApprovalStatus)) {
+      return {
+        ok: false,
+        message:
+          'Akses ditolak: Hanya Super Admin aktif yang berhak menonaktifkan atau mengaktifkan website.',
+      };
+    }
+
+    const nextConfig: SiteMaintenanceConfig = {
+      ...siteControl,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+      updatedBy: loggedInAccount?.fullName || 'Super Admin',
+    };
+
+    setSiteControl(nextConfig);
+    try {
+      localStorage.setItem('mts_nu_ns_site_control_v1', JSON.stringify(nextConfig));
+    } catch {
+      // ignore storage quota errors
+    }
+
+    if (
+      firebaseUser &&
+      firebaseUser.email === 'kg18rn@gmail.com' &&
+      firebaseUser.emailVerified
+    ) {
+      const path = 'cms_settings/site_status';
+      try {
+        await setDoc(doc(db, 'cms_settings', 'site_status'), {
+          sectionKey: 'site_status',
+          title: nextConfig.maintenanceTitle.slice(0, 280),
+          subtitle: nextConfig.maintenanceMessage.slice(0, 2800),
+          payloadJson: JSON.stringify(nextConfig),
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+    }
+
+    appendAuditLog(
+      nextConfig.isMaintenanceMode ? 'SITE_MAINTENANCE_ON' : 'SITE_MAINTENANCE_OFF',
+      'site_status',
+      nextConfig.isMaintenanceMode
+        ? `Super Admin menonaktifkan sementara website publik (${nextConfig.maintenanceTitle}).`
+        : 'Super Admin mengaktifkan kembali website publik MTs NU NURUSSALAM KUDUS.',
+      'RBAC Auth'
+    );
+
+    return {
+      ok: true,
+      message: nextConfig.isMaintenanceMode
+        ? 'Website publik berhasil dinonaktifkan sementara (Mode Pemeliharaan aktif).'
+        : 'Website publik telah diaktifkan kembali dan dapat diakses normal oleh masyarakat.',
+    };
+  };
+
+  const applySuperAdminJsonImport: SchoolContextValue['applySuperAdminJsonImport'] = async (
+    parsed
+  ) => {
+    if (!canAccessSuperAdminTools(activeRole, activeApprovalStatus)) {
+      return {
+        ok: false,
+        message: 'Akses ditolak: Hanya Super Admin yang dapat menerapkan konfigurasi JSON sistem.',
+      };
+    }
+
+    const restoredParts: string[] = [];
+
+    if (parsed.siteControl && typeof parsed.siteControl === 'object') {
+      const nextSiteControl: SiteMaintenanceConfig = {
+        ...DEFAULT_SITE_MAINTENANCE,
+        ...(parsed.siteControl as Partial<SiteMaintenanceConfig>),
+        updatedAt: new Date().toISOString(),
+        updatedBy: loggedInAccount?.fullName || 'Super Admin (JSON Import)',
+      };
+      setSiteControl(nextSiteControl);
+      restoredParts.push('Status Website');
+    }
+
+    if (parsed.cms && typeof parsed.cms === 'object') {
+      await importCmsJson(parsed.cms as MadrasahCmsState);
+      restoredParts.push('CMS Website');
+    } else if (parsed.hero && typeof parsed.hero === 'object') {
+      await importCmsJson(parsed as unknown as MadrasahCmsState);
+      restoredParts.push('CMS Website');
+    }
+
+    if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
+      const incoming = parsed.accounts as ManagedUserAccount[];
+      const hasSuperAdmin = incoming.some((a) => a.role === 'super_admin');
+      const fallbackSuper = userAccounts.find((a) => a.role === 'super_admin');
+      setUserAccounts(hasSuperAdmin || !fallbackSuper ? incoming : [fallbackSuper, ...incoming]);
+      restoredParts.push('Akun Portal');
+    }
+
+    if (Array.isArray(parsed.loginActivities)) {
+      setLoginActivities(parsed.loginActivities as LoginActivityRecord[]);
+      restoredParts.push('Log Aktivitas Login');
+    }
+
+    if (Array.isArray(parsed.spmbRegistrations)) {
+      setSpmbList(parsed.spmbRegistrations as SpmbApplicantRecord[]);
+      restoredParts.push('Data SPMB');
+    }
+
+    if (parsed.academic && typeof parsed.academic === 'object') {
+      const acad = parsed.academic as Record<string, unknown>;
+      if (Array.isArray(acad.students)) setStudents(acad.students as StudentRecord[]);
+      if (Array.isArray(acad.teachers)) setTeachers(acad.teachers as TeacherRecord[]);
+      if (Array.isArray(acad.classes)) setClasses(acad.classes as ClassRoomRecord[]);
+      if (Array.isArray(acad.subjects)) setSubjects(acad.subjects as SubjectRecord[]);
+      if (Array.isArray(acad.grades)) setGrades(acad.grades as StudentGradeRecord[]);
+      restoredParts.push('Data Akademik SIAKAD');
+    }
+
+    appendAuditLog(
+      'SUPER_ADMIN_JSON_IMPORT',
+      'system_json',
+      `Super Admin menerapkan konfigurasi JSON untuk bagian: ${restoredParts.join(', ') || 'Umum'}.`,
+      'Firestore'
+    );
+
+    return {
+      ok: true,
+      message: `JSON Sistem berhasil diterapkan untuk: ${restoredParts.join(', ')}.`,
+    };
+  };
+
+  const clearLoginActivities: SchoolContextValue['clearLoginActivities'] = () => {
+    if (!canAccessSuperAdminTools(activeRole, activeApprovalStatus)) {
+      return {
+        ok: false,
+        message: 'Hanya Super Admin yang dapat membersihkan riwayat login.',
+      };
+    }
+    setLoginActivities([]);
+    appendAuditLog(
+      'CLEAR_LOGIN_ACTIVITY_LOGS',
+      'loginActivities',
+      'Super Admin membersihkan daftar riwayat aktivitas login & percobaan masuk.',
+      'RBAC Auth'
+    );
+    return {
+      ok: true,
+      message: 'Riwayat aktivitas login & percobaan masuk telah dibersihkan.',
+    };
+  };
+
   return (
     <SchoolContext.Provider
       value={{
@@ -2366,8 +2793,13 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         subjects,
         grades,
         auditLogs,
+        siteControl,
+        loginActivities,
         setActiveRole,
         setVerifiedChildNisn,
+        updateSiteControl,
+        applySuperAdminJsonImport,
+        clearLoginActivities,
         loginWithCredentials,
         registerNewAccount,
         approveOrRejectAccount,

@@ -282,3 +282,137 @@ test('filterStudentsByQuery and findExactStudentByQuery locate students quickly 
   assert.equal(findExactStudentByQuery(sampleStudents, 'Zidan'), undefined);
 });
 
+test('Super Admin exclusive permissions, maintenance lock, login activity filter, and JSON generator/validator work accurately', async () => {
+  const {
+    canAccessSuperAdminTools,
+    canRoleAccessModule,
+    DEFAULT_SITE_MAINTENANCE,
+    isSiteBlockedForVisitor,
+    filterLoginActivities,
+    summarizeLoginActivities,
+    buildSuperAdminJsonBundle,
+    validateSuperAdminJsonImport,
+  } = await import('./schoolLogic');
+
+  // 1. Exclusive RBAC for super_admin_control
+  assert.equal(canAccessSuperAdminTools('super_admin', 'approved'), true);
+  assert.equal(canAccessSuperAdminTools('super_admin', 'pending'), false);
+  assert.equal(canAccessSuperAdminTools('admin_madrasah', 'approved'), false);
+  assert.equal(canAccessSuperAdminTools('guru', 'approved'), false);
+  assert.equal(canRoleAccessModule('super_admin', 'super_admin_control', 'approved'), true);
+  assert.equal(canRoleAccessModule('admin_madrasah', 'super_admin_control', 'approved'), false);
+
+  // 2. Maintenance lock blocks public routes for visitors/non-super-admin, keeps /portal open
+  const maintOn = { ...DEFAULT_SITE_MAINTENANCE, isMaintenanceMode: true };
+  assert.equal(
+    isSiteBlockedForVisitor({
+      siteControl: maintOn,
+      pathname: '/',
+      isLoggedIn: false,
+      activeRole: 'wali_murid',
+      approvalStatus: 'approved',
+    }),
+    true
+  );
+  assert.equal(
+    isSiteBlockedForVisitor({
+      siteControl: maintOn,
+      pathname: '/spmb',
+      isLoggedIn: true,
+      activeRole: 'admin_madrasah',
+      approvalStatus: 'approved',
+    }),
+    true
+  );
+  assert.equal(
+    isSiteBlockedForVisitor({
+      siteControl: maintOn,
+      pathname: '/portal',
+      isLoggedIn: false,
+      activeRole: 'wali_murid',
+      approvalStatus: 'approved',
+    }),
+    false
+  );
+  assert.equal(
+    isSiteBlockedForVisitor({
+      siteControl: maintOn,
+      pathname: '/',
+      isLoggedIn: true,
+      activeRole: 'super_admin',
+      approvalStatus: 'approved',
+    }),
+    false
+  );
+
+  // 3. Login activity filtering and summary
+  const sampleLogs = [
+    {
+      id: 'l1',
+      identifierUsed: 'superadmin',
+      matchedUsername: 'superadmin',
+      matchedFullName: 'Super Admin',
+      role: 'super_admin' as const,
+      status: 'success' as const,
+      method: 'Kredensial Portal' as const,
+      reason: 'Login berhasil',
+      timestamp: '08:00 WIB',
+      isoTimestamp: '2026-12-03T01:00:00.000Z',
+      deviceInfo: 'Chrome Android',
+    },
+    {
+      id: 'l2',
+      identifierUsed: 'guru.arifin',
+      matchedUsername: 'guru.arifin',
+      matchedFullName: 'Ust. Arifin',
+      role: 'guru' as const,
+      status: 'failed_password' as const,
+      method: 'Kredensial Portal' as const,
+      reason: 'Password salah',
+      timestamp: '08:05 WIB',
+      isoTimestamp: '2026-12-03T01:05:00.000Z',
+      deviceInfo: 'Chrome Desktop',
+    },
+    {
+      id: 'l3',
+      identifierUsed: 'unknown.user',
+      status: 'failed_unknown' as const,
+      method: 'Kredensial Portal' as const,
+      reason: 'Akun tidak ditemukan',
+      timestamp: '08:10 WIB',
+      isoTimestamp: '2026-12-03T01:10:00.000Z',
+      deviceInfo: 'Firefox',
+    },
+  ];
+  const summary = summarizeLoginActivities(sampleLogs);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.successCount, 1);
+  assert.equal(summary.failedAttemptCount, 2);
+  assert.equal(filterLoginActivities(sampleLogs, 'attempts').length, 2);
+  assert.equal(filterLoginActivities(sampleLogs, 'success').length, 1);
+  assert.equal(filterLoginActivities(sampleLogs, 'all', 'unknown.user').length, 1);
+
+  // 4. JSON generator & validator
+  const bundle = buildSuperAdminJsonBundle({
+    scope: 'full_system',
+    siteControl: maintOn,
+    cms: { hero: { headline: 'Test' } },
+    accounts: [],
+    loginActivities: sampleLogs,
+    spmbRegistrations: [],
+    students: [],
+    teachers: [],
+    classes: [],
+    subjects: [],
+    grades: [],
+    auditLogs: [],
+  });
+  const jsonText = JSON.stringify(bundle);
+  const validation = validateSuperAdminJsonImport(jsonText);
+  assert.equal(validation.ok, true);
+  assert.ok(validation.detectedSections.includes('siteControl'));
+  assert.ok(validation.detectedSections.includes('cms'));
+  assert.equal(validateSuperAdminJsonImport('{bad json').ok, false);
+});
+
+

@@ -9,6 +9,7 @@ export type UserRole =
 export type AccountApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export type PortalModule =
+  | 'super_admin_control'
   | 'user_management'
   | 'cms'
   | 'media'
@@ -283,6 +284,7 @@ export function canRoleAccessModule(
 
   const matrix: Record<UserRole, PortalModule[]> = {
     super_admin: [
+      'super_admin_control',
       'user_management',
       'cms',
       'media',
@@ -770,4 +772,277 @@ export function findExactStudentByQuery<T extends SearchableStudentItem>(
   }
   return undefined;
 }
+
+export type LoginAttemptStatus =
+  | 'success'
+  | 'failed_password'
+  | 'failed_unknown'
+  | 'pending_account'
+  | 'rejected_account'
+  | 'blocked_maintenance';
+
+export interface LoginActivityRecord {
+  id: string;
+  identifierUsed: string;
+  matchedAccountId?: string;
+  matchedUsername?: string;
+  matchedFullName?: string;
+  role?: UserRole;
+  status: LoginAttemptStatus;
+  method: 'Kredensial Portal' | 'Google Auth' | 'Pendaftaran Akun';
+  reason: string;
+  timestamp: string;
+  isoTimestamp: string;
+  deviceInfo: string;
+}
+
+export interface SiteMaintenanceConfig {
+  isMaintenanceMode: boolean;
+  maintenanceTitle: string;
+  maintenanceMessage: string;
+  estimatedReopen: string;
+  blockNonSuperAdminPortalLogin: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export const DEFAULT_SITE_MAINTENANCE: SiteMaintenanceConfig = {
+  isMaintenanceMode: false,
+  maintenanceTitle: 'Website Sedang Dalam Pemeliharaan Sementara',
+  maintenanceMessage:
+    'Mohon maaf atas ketidaknyamanannya. Portal publik MTs NU NURUSSALAM KUDUS sedang dinonaktifkan sementara oleh Super Admin untuk pembaruan data dan peningkatan layanan.',
+  estimatedReopen: 'InsyaAllah segera aktif kembali dalam waktu dekat',
+  blockNonSuperAdminPortalLogin: false,
+  updatedAt: '',
+  updatedBy: 'Super Admin',
+};
+
+/**
+ * Only an approved Super Admin has access to Super Admin control features
+ * (JSON system generator, temporary website toggle, and login activity monitor).
+ */
+export function canAccessSuperAdminTools(
+  role: UserRole,
+  approvalStatus: AccountApprovalStatus = 'approved'
+): boolean {
+  return role === 'super_admin' && approvalStatus === 'approved';
+}
+
+export function isAttemptFailureStatus(status: LoginAttemptStatus): boolean {
+  return status !== 'success';
+}
+
+export function filterLoginActivities(
+  logs: LoginActivityRecord[],
+  filter: 'all' | 'success' | 'attempts',
+  rawQuery = ''
+): LoginActivityRecord[] {
+  const q = rawQuery.trim().toLowerCase();
+  return logs.filter((entry) => {
+    if (filter === 'success' && entry.status !== 'success') return false;
+    if (filter === 'attempts' && entry.status === 'success') return false;
+    if (!q) return true;
+    const haystack = [
+      entry.identifierUsed,
+      entry.matchedUsername || '',
+      entry.matchedFullName || '',
+      entry.role || '',
+      entry.reason,
+      entry.method,
+      entry.timestamp,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export function summarizeLoginActivities(logs: LoginActivityRecord[]): {
+  total: number;
+  successCount: number;
+  failedAttemptCount: number;
+  pendingBlockedCount: number;
+  latestSuccess?: LoginActivityRecord;
+  latestAttempt?: LoginActivityRecord;
+} {
+  let successCount = 0;
+  let failedAttemptCount = 0;
+  let pendingBlockedCount = 0;
+  let latestSuccess: LoginActivityRecord | undefined;
+  let latestAttempt: LoginActivityRecord | undefined;
+
+  for (const log of logs) {
+    if (log.status === 'success') {
+      successCount += 1;
+      if (!latestSuccess) latestSuccess = log;
+    } else {
+      failedAttemptCount += 1;
+      if (!latestAttempt) latestAttempt = log;
+      if (log.status === 'pending_account' || log.status === 'blocked_maintenance') {
+        pendingBlockedCount += 1;
+      }
+    }
+  }
+
+  return {
+    total: logs.length,
+    successCount,
+    failedAttemptCount,
+    pendingBlockedCount,
+    latestSuccess,
+    latestAttempt,
+  };
+}
+
+/**
+ * Determines whether public routes should display the maintenance screen.
+ * /portal always remains accessible so Super Admin can sign in and re-enable the website.
+ */
+export function isSiteBlockedForVisitor(params: {
+  siteControl: SiteMaintenanceConfig;
+  pathname: string;
+  isLoggedIn: boolean;
+  activeRole: UserRole;
+  approvalStatus: AccountApprovalStatus;
+}): boolean {
+  if (!params.siteControl.isMaintenanceMode) return false;
+  if (params.pathname.startsWith('/portal')) return false;
+  if (
+    params.isLoggedIn &&
+    params.activeRole === 'super_admin' &&
+    params.approvalStatus === 'approved'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export type SuperAdminJsonScope =
+  | 'full_system'
+  | 'cms_only'
+  | 'accounts_and_logs'
+  | 'academic_and_spmb';
+
+export function buildSuperAdminJsonBundle(params: {
+  scope: SuperAdminJsonScope;
+  siteControl: SiteMaintenanceConfig;
+  cms: Record<string, unknown>;
+  accounts: unknown[];
+  loginActivities: LoginActivityRecord[];
+  spmbRegistrations: unknown[];
+  students: unknown[];
+  teachers: unknown[];
+  classes: unknown[];
+  subjects: unknown[];
+  grades: unknown[];
+  auditLogs: unknown[];
+}): Record<string, unknown> {
+  const baseHeader = {
+    schemaVersion: '1.0',
+    application: 'MTs NU NURUSSALAM KUDUS — Portal Terpadu',
+    npsn: '20364157',
+    scope: params.scope,
+    generatedAt: new Date().toISOString(),
+    generatedByRole: 'super_admin',
+  };
+
+  if (params.scope === 'cms_only') {
+    return {
+      ...baseHeader,
+      siteControl: params.siteControl,
+      cms: params.cms,
+    };
+  }
+
+  if (params.scope === 'accounts_and_logs') {
+    return {
+      ...baseHeader,
+      siteControl: params.siteControl,
+      accounts: params.accounts,
+      loginActivities: params.loginActivities,
+      auditLogs: params.auditLogs,
+    };
+  }
+
+  if (params.scope === 'academic_and_spmb') {
+    return {
+      ...baseHeader,
+      spmbRegistrations: params.spmbRegistrations,
+      academic: {
+        students: params.students,
+        teachers: params.teachers,
+        classes: params.classes,
+        subjects: params.subjects,
+        grades: params.grades,
+      },
+    };
+  }
+
+  return {
+    ...baseHeader,
+    siteControl: params.siteControl,
+    cms: params.cms,
+    accounts: params.accounts,
+    loginActivities: params.loginActivities,
+    spmbRegistrations: params.spmbRegistrations,
+    academic: {
+      students: params.students,
+      teachers: params.teachers,
+      classes: params.classes,
+      subjects: params.subjects,
+      grades: params.grades,
+    },
+    auditLogs: params.auditLogs,
+  };
+}
+
+export function validateSuperAdminJsonImport(rawText: string): {
+  ok: boolean;
+  error?: string;
+  parsed?: Record<string, unknown>;
+  detectedSections: string[];
+} {
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        error: 'JSON harus berupa objek konfigurasi yang valid.',
+        detectedSections: [],
+      };
+    }
+
+    const obj = parsed as Record<string, unknown>;
+    const detectedSections: string[] = [];
+    if (obj.siteControl && typeof obj.siteControl === 'object') detectedSections.push('siteControl');
+    if (obj.cms && typeof obj.cms === 'object') detectedSections.push('cms');
+    if (obj.hero && typeof obj.hero === 'object') detectedSections.push('cms_direct');
+    if (Array.isArray(obj.accounts)) detectedSections.push('accounts');
+    if (Array.isArray(obj.loginActivities)) detectedSections.push('loginActivities');
+    if (Array.isArray(obj.spmbRegistrations)) detectedSections.push('spmbRegistrations');
+    if (obj.academic && typeof obj.academic === 'object') detectedSections.push('academic');
+
+    if (detectedSections.length === 0) {
+      return {
+        ok: false,
+        error:
+          'Struktur JSON tidak mengenali bagian sistem (cms, siteControl, accounts, academic, atau spmbRegistrations).',
+        detectedSections: [],
+      };
+    }
+
+    return {
+      ok: true,
+      parsed: obj,
+      detectedSections,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Sintaks JSON tidak valid. Periksa tanda kurung, kutip, atau koma.',
+      detectedSections: [],
+    };
+  }
+}
+
 

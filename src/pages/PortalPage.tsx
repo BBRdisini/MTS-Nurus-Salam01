@@ -50,11 +50,12 @@ import {
 } from '../components/WhatsappContactModal';
 import { CmsManagerPanel, CmsSubTab } from '../components/CmsManagerPanel';
 import { StudentQuickPicker } from '../components/StudentQuickPicker';
+import { SuperAdminControlPanel } from '../components/SuperAdminControlPanel';
 
 const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; desc: string }> = {
   super_admin: {
     label: 'Super Admin',
-    desc: 'Hak akses tertinggi: Mengelola seluruh akun (menyetujui pendaftaran baru, melihat & mengedit password guru/siswa/wali murid), CMS Website, Media Library, SPMB, SIAKAD, Penilaian, dan Fonnte WA Gateway.',
+    desc: 'Hak akses tertinggi: Kontrol Web Aktif/Nonaktif sementara, Generator & Impor JSON Sistem, Monitor Akun Login & Percobaan Masuk, Manajemen Akun/Password, CMS Website, Media Library, SPMB, SIAKAD, Penilaian, dan Fonnte WA Gateway.',
   },
   admin_madrasah: {
     label: 'Admin Madrasah',
@@ -83,6 +84,11 @@ const MODULE_TABS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  {
+    id: 'super_admin_control',
+    label: 'Kontrol Super Admin (Web, JSON & Log)',
+    icon: ShieldCheck,
+  },
   { id: 'user_management', label: 'Manajemen Akun & Password', icon: KeyRound },
   { id: 'cms', label: 'CMS Website Dinamis', icon: LayoutDashboard },
   { id: 'media', label: 'Media Library & Galeri', icon: ImageIcon },
@@ -109,6 +115,7 @@ export const PortalPage: React.FC = () => {
     subjects,
     grades,
     auditLogs,
+    siteControl,
     setVerifiedChildNisn,
     loginWithCredentials,
     registerNewAccount,
@@ -145,7 +152,7 @@ export const PortalPage: React.FC = () => {
   const requestedCmsTab = searchParams.get('cmsTab') as CmsSubTab | null;
 
   const [activeModule, setActiveModule] = useState<PortalModule>(
-    requestedModuleParam || 'user_management'
+    requestedModuleParam || 'super_admin_control'
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -264,11 +271,14 @@ export const PortalPage: React.FC = () => {
     [activeRole, activeApprovalStatus]
   );
 
-  // Sync URL query param (?module=cms&cmsTab=video) when user has access
+  // Sync URL query param (?module=cms&cmsTab=video) when user has access, and reset on logout
   useEffect(() => {
+    if (!loggedInAccount) {
+      setActiveModule(requestedModuleParam || 'super_admin_control');
+      return;
+    }
     if (
       requestedModuleParam &&
-      loggedInAccount &&
       activeApprovalStatus === 'approved' &&
       canRoleAccessModule(activeRole, requestedModuleParam, activeApprovalStatus)
     ) {
@@ -561,6 +571,21 @@ export const PortalPage: React.FC = () => {
 
             {/* Tab Switcher: Login vs Register New Account */}
             <div className="p-6 sm:p-8 space-y-6">
+              {siteControl.isMaintenanceMode && (
+                <div
+                  data-testid="portal-maintenance-notice"
+                  className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5"
+                >
+                  <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Mode Pemeliharaan Aktif:</strong> Website publik sedang dinonaktifkan sementara oleh Super Admin.{' '}
+                    {siteControl.blockNonSuperAdminPortalLogin
+                      ? 'Saat ini hanya akun Super Admin yang diizinkan masuk untuk mengelola sistem.'
+                      : 'Super Admin dapat masuk untuk mengelola website atau mengaktifkan kembali akses publik.'}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-2">
                   <button
@@ -1202,6 +1227,19 @@ export const PortalPage: React.FC = () => {
 
             {/* Main Workspace Panel */}
             <main className="lg:col-span-9 space-y-6">
+              {/* MODULE 00: KONTROL EKSKLUSIF SUPER ADMIN (WEB, JSON & MONITOR LOGIN) */}
+              {activeModule === 'super_admin_control' &&
+                canRoleAccessModule(
+                  activeRole,
+                  'super_admin_control',
+                  activeApprovalStatus
+                ) && (
+                  <SuperAdminControlPanel
+                    onSuccessToast={showToast}
+                    onErrorToast={showError}
+                  />
+                )}
+
               {/* MODULE 0: MANAJEMEN AKUN, PERSETUJUAN PENDING & EDIT PASSWORD (ONLY SUPER ADMIN & ADMIN) */}
               {activeModule === 'user_management' &&
                 canRoleAccessModule(
