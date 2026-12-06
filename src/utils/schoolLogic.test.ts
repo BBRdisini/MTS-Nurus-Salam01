@@ -638,5 +638,66 @@ test('buildSpmbReportRows prepares complete rows with Indonesian day and date fo
   assert.equal(rows[0].convertedLabel, 'Belum Konversi');
 });
 
+test('paginateItems, chunkArray, filterPortalAccounts, parseBulkAccountsInput, and buildCompactStorageJson scale cleanly for 1000+ accounts and 500+ registrants', async () => {
+  const {
+    paginateItems,
+    chunkArray,
+    filterPortalAccounts,
+    parseBulkAccountsInput,
+    buildCompactStorageJson,
+  } = await import('./schoolLogic');
 
+  const accounts = Array.from({ length: 1200 }, (_, i) => ({
+    id: `acc-${i + 1}`,
+    username: `siswa.${i + 1}`,
+    email: `siswa${i + 1}@mtsnurussalam.sch.id`,
+    whatsapp: `08232611${String(i).padStart(4, '0')}`,
+    fullName: `Siswa Uji ${i + 1}`,
+    role: (i % 5 === 0 ? 'wali_murid' : 'siswa') as 'wali_murid' | 'siswa',
+    approvalStatus: (i % 10 === 0 ? 'pending' : 'approved') as 'pending' | 'approved',
+    linkedNisn: `012839${String(i).padStart(4, '0')}`,
+  }));
 
+  const page1 = paginateItems(accounts, 1, 25);
+  assert.equal(page1.totalItems, 1200);
+  assert.equal(page1.totalPages, 48);
+  assert.equal(page1.pageItems.length, 25);
+  assert.equal(page1.startIndex, 1);
+  assert.equal(page1.endIndex, 25);
+
+  const pageLast = paginateItems(accounts, 999, 50);
+  assert.equal(pageLast.currentPage, 24);
+  assert.equal(pageLast.startIndex, 1151);
+  assert.equal(pageLast.endIndex, 1200);
+
+  const filtered = filterPortalAccounts(accounts, 'siswa.1199', 'ALL', 'ALL');
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, 'acc-1199');
+
+  const chunks = chunkArray(accounts, 400);
+  assert.deepEqual(
+    chunks.map((c) => c.length),
+    [400, 400, 400]
+  );
+
+  const spmb550 = Array.from({ length: 550 }, (_, i) => ({ id: `spmb-${i + 1}` }));
+  assert.deepEqual(
+    chunkArray(spmb550, 400).map((c) => c.length),
+    [400, 150]
+  );
+
+  const csvSample = [
+    'Nama Lengkap,Username,Email,WhatsApp,Role,Password,NISN',
+    'Budi Santoso,siswa.budi,budi@mtsnurussalam.sch.id,081234567890,siswa,Rahasia123,0128399001',
+    'Ibu Siti,wali.budi,siti@wali.mtsnurussalam.sch.id,+06281234567891,wali_murid,WaliRahasia,0128399001',
+  ].join('\n');
+  const parsedCsv = parseBulkAccountsInput(csvSample);
+  assert.equal(parsedCsv.ok, true);
+  assert.equal(parsedCsv.accounts.length, 2);
+  assert.equal(parsedCsv.accounts[1].role, 'wali_murid');
+  assert.equal(parsedCsv.accounts[1].linkedNisn, '0128399001');
+
+  const compactStr = buildCompactStorageJson(accounts, 200, 500000);
+  const parsedCompact = JSON.parse(compactStr);
+  assert.equal(parsedCompact.length, 200);
+});

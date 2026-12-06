@@ -9,15 +9,21 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
+  QueryConstraint,
+  QueryDocumentSnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   auth,
@@ -39,9 +45,11 @@ import {
 } from '../data/initialCmsData';
 import {
   AccountApprovalStatus,
+  buildCompactStorageJson,
   calculateFinalGrade,
   canAccessSuperAdminTools,
   canManageAccountAndPassword,
+  chunkArray,
   DEFAULT_SITE_MAINTENANCE,
   formatFonnteNotificationMessage,
   generateSpmbRegNumber,
@@ -50,6 +58,7 @@ import {
   mergeRemoteAndLocalById,
   mergeRemoteAndLocalSpmb,
   NewAccountRegistrationInput,
+  ParsedBulkAccountRow,
   sanitizePhoneForDb,
   SiteMaintenanceConfig,
   SpmbFormInput,
@@ -192,6 +201,7 @@ interface SchoolContextValue {
   auditLogs: AuditLogEntry[];
   siteControl: SiteMaintenanceConfig;
   loginActivities: LoginActivityRecord[];
+  isCloudSyncing: boolean;
   setActiveRole: (role: UserRole) => void;
   setVerifiedChildNisn: (nisn: string) => void;
   updateSiteControl: (
@@ -200,6 +210,19 @@ interface SchoolContextValue {
   applySuperAdminJsonImport: (
     parsed: Record<string, unknown>
   ) => Promise<{ ok: boolean; message: string }>;
+  bulkImportAccounts: (rows: ParsedBulkAccountRow[]) => Promise<{
+    ok: boolean;
+    importedCount: number;
+    skippedCount: number;
+    message: string;
+  }>;
+  syncAllLocalRecordsToFirebase: () => Promise<{
+    ok: boolean;
+    syncedAccounts: number;
+    syncedSpmb: number;
+    message: string;
+  }>;
+  refreshCloudCollectionData: () => Promise<void>;
   clearLoginActivities: () => { ok: boolean; message: string };
   loginWithCredentials: (identifier: string, password: string) => {
     ok: boolean;
@@ -1173,6 +1196,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return [];
   });
 
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+
   useEffect(() => {
     try {
       localStorage.setItem('mts_nu_ns_cms_v5', JSON.stringify(cms));
@@ -1192,7 +1217,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_accounts_v4', JSON.stringify(userAccounts));
+      localStorage.setItem(
+        'mts_nu_ns_accounts_v4',
+        buildCompactStorageJson(userAccounts, 300, 700000)
+      );
     } catch {
       // ignore
     }
@@ -1212,7 +1240,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_spmb_v4', JSON.stringify(spmbList));
+      localStorage.setItem(
+        'mts_nu_ns_spmb_v4',
+        buildCompactStorageJson(spmbList, 250, 700000)
+      );
     } catch {
       // ignore
     }
@@ -1220,7 +1251,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_students_v4', JSON.stringify(students));
+      localStorage.setItem(
+        'mts_nu_ns_students_v4',
+        buildCompactStorageJson(students, 350, 600000)
+      );
     } catch {
       // ignore
     }
@@ -1228,7 +1262,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_teachers_v4', JSON.stringify(teachers));
+      localStorage.setItem(
+        'mts_nu_ns_teachers_v4',
+        buildCompactStorageJson(teachers, 200, 400000)
+      );
     } catch {
       // ignore
     }
@@ -1252,7 +1289,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem('mts_nu_ns_grades_v3', JSON.stringify(grades));
+      localStorage.setItem(
+        'mts_nu_ns_grades_v3',
+        buildCompactStorageJson(grades, 500, 600000)
+      );
     } catch {
       // ignore
     }
@@ -1270,7 +1310,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       localStorage.setItem(
         'mts_nu_ns_login_logs_v1',
-        JSON.stringify(loginActivities.slice(0, 200))
+        buildCompactStorageJson(loginActivities, 200, 300000)
       );
     } catch {
       // ignore
@@ -1397,7 +1437,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         /^[A-Z0-9\-]{5,40}$/.test(item.regNumber || '') &&
         /^[0-9]{5,20}$/.test((item.nisn || '').trim())
     );
-    if (pendingLocals.length === 0) return;
+    if (pendingLocals.length === 0 || pendingLocals.length > 25) return;
 
     void (async () => {
       for (const item of pendingLocals) {
@@ -1460,59 +1500,109 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     })();
   }, [authReady, firebaseUser, spmbList]);
 
-  // Sync SPMB registrations live across devices for Bootstrapped Admin, Portal Admin/Panitia/SuperAdmin, or verified Google applicants
+  // Paginated Firestore loader supporting >1,000 accounts and >500 SPMB registrants cleanly
+  const fetchPaginatedFirestoreDocs = async (
+    collectionName: string,
+    constraints: QueryConstraint[],
+    maxDocs = 5000
+  ): Promise<QueryDocumentSnapshot[]> => {
+    const collected: QueryDocumentSnapshot[] = [];
+    let cursor: QueryDocumentSnapshot | null = null;
+    const pageSize = 500;
+
+    while (collected.length < maxDocs) {
+      const qParts: QueryConstraint[] = [
+        ...constraints,
+        orderBy(documentId()),
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(pageSize),
+      ];
+      const snap = await getDocs(query(collection(db, collectionName), ...qParts));
+      if (snap.empty) break;
+      collected.push(...snap.docs);
+      if (snap.docs.length < pageSize) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
+    return collected;
+  };
+
+  const mapSpmbDoc = (d: QueryDocumentSnapshot): SpmbApplicantRecord => {
+    const raw = d.data();
+    return {
+      id: d.id,
+      regNumber: raw.regNumber,
+      applicantUid: raw.applicantUid,
+      fullName: raw.fullName,
+      nisn: raw.nisn,
+      birthPlace: raw.birthPlace,
+      birthDate: raw.birthDate,
+      gender: raw.gender,
+      previousSchool: raw.previousSchool,
+      parentName: raw.parentName,
+      whatsapp: raw.whatsapp,
+      address: raw.address,
+      waveId: raw.waveId,
+      paymentMethod: raw.paymentMethod,
+      paymentStatus: raw.paymentStatus,
+      selectionStatus: raw.selectionStatus,
+      documentsSummary: raw.documentsSummary,
+      convertedToStudent: Boolean(raw.convertedToStudent),
+      createdAt:
+        typeof raw.createdAt?.toDate === 'function'
+          ? toJakartaIsoDate(raw.createdAt.toDate())
+          : toJakartaIsoDate(),
+    };
+  };
+
+  const mapPortalAccountDoc = (d: QueryDocumentSnapshot): ManagedUserAccount => {
+    const raw = d.data();
+    return {
+      id: raw.id || d.id,
+      username: raw.username,
+      email: raw.email,
+      whatsapp: raw.whatsapp,
+      fullName: raw.fullName,
+      role: raw.role as UserRole,
+      password: raw.password,
+      approvalStatus: raw.approvalStatus as AccountApprovalStatus,
+      linkedNisn: raw.linkedNisn || undefined,
+      approvedBy: raw.approvedBy || undefined,
+      notes: raw.notes || undefined,
+      createdAt: raw.createdDate || '2026-11-30',
+    };
+  };
+
+  // Sync SPMB registrations live across devices (>500+ registrants via paginated fallback + 2,500 live stream)
   useEffect(() => {
     if (!authReady) return;
     if (!isBootstrappedGoogleAdmin && !isApprovedPortalSpmbStaff && !firebaseUser?.emailVerified) {
       return;
     }
 
-    const q = isBootstrappedGoogleAdmin
-      ? query(collection(db, 'spmb_registrations'), limit(200))
+    const baseConstraints: QueryConstraint[] = isBootstrappedGoogleAdmin
+      ? []
       : isApprovedPortalSpmbStaff
-      ? query(
-          collection(db, 'spmb_registrations'),
-          where('staffScope', '==', SPMB_STAFF_SCOPE),
-          limit(200)
-        )
-      : query(
-          collection(db, 'spmb_registrations'),
-          where('applicantUid', '==', firebaseUser!.uid),
-          limit(50)
-        );
+      ? [where('staffScope', '==', SPMB_STAFF_SCOPE)]
+      : [where('applicantUid', '==', firebaseUser!.uid)];
+
+    const q = query(collection(db, 'spmb_registrations'), ...baseConstraints, limit(2500));
 
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        const remoteItems: SpmbApplicantRecord[] = snapshot.docs.map((d) => {
-          const raw = d.data();
-          return {
-            id: d.id,
-            regNumber: raw.regNumber,
-            applicantUid: raw.applicantUid,
-            fullName: raw.fullName,
-            nisn: raw.nisn,
-            birthPlace: raw.birthPlace,
-            birthDate: raw.birthDate,
-            gender: raw.gender,
-            previousSchool: raw.previousSchool,
-            parentName: raw.parentName,
-            whatsapp: raw.whatsapp,
-            address: raw.address,
-            waveId: raw.waveId,
-            paymentMethod: raw.paymentMethod,
-            paymentStatus: raw.paymentStatus,
-            selectionStatus: raw.selectionStatus,
-            documentsSummary: raw.documentsSummary,
-            convertedToStudent: Boolean(raw.convertedToStudent),
-            createdAt:
-              typeof raw.createdAt?.toDate === 'function'
-                ? toJakartaIsoDate(raw.createdAt.toDate())
-                : toJakartaIsoDate(),
-          };
-        });
+        const remoteItems = snapshot.docs.map(mapSpmbDoc);
         if (remoteItems.length > 0) {
           setSpmbList((prev) => mergeRemoteAndLocalSpmb(remoteItems, prev));
+        }
+        if (snapshot.docs.length >= 2500) {
+          void fetchPaginatedFirestoreDocs('spmb_registrations', baseConstraints, 5000).then(
+            (allDocs) => {
+              const allItems = allDocs.map(mapSpmbDoc);
+              if (allItems.length > 0) {
+                setSpmbList((prev) => mergeRemoteAndLocalSpmb(allItems, prev));
+              }
+            }
+          );
         }
       },
       (error) => {
@@ -1522,14 +1612,12 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => unsub();
   }, [authReady, isBootstrappedGoogleAdmin, isApprovedPortalSpmbStaff, firebaseUser]);
 
-  // Sync portal user accounts & pending approvals across devices
+  // Sync portal user accounts & pending approvals across devices (>1,000+ accounts via paginated fetch + live stream)
   useEffect(() => {
     if (!authReady) return;
-    const q = query(
-      collection(db, 'portal_accounts'),
-      where('portalScope', '==', PORTAL_STAFF_SCOPE),
-      limit(200)
-    );
+    const baseConstraints: QueryConstraint[] = [where('portalScope', '==', PORTAL_STAFF_SCOPE)];
+    const q = query(collection(db, 'portal_accounts'), ...baseConstraints, limit(2500));
+
     const unsub = onSnapshot(
       q,
       (snapshot) => {
@@ -1540,26 +1628,22 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             removedPortalAccountIdsRef.current.delete(change.doc.id);
           }
         });
-        const remoteAccounts: ManagedUserAccount[] = snapshot.docs.map((d) => {
-          const raw = d.data();
-          return {
-            id: raw.id || d.id,
-            username: raw.username,
-            email: raw.email,
-            whatsapp: raw.whatsapp,
-            fullName: raw.fullName,
-            role: raw.role as UserRole,
-            password: raw.password,
-            approvalStatus: raw.approvalStatus as AccountApprovalStatus,
-            linkedNisn: raw.linkedNisn || undefined,
-            approvedBy: raw.approvedBy || undefined,
-            notes: raw.notes || undefined,
-            createdAt: raw.createdDate || '2026-11-30',
-          };
-        });
+        const remoteAccounts = snapshot.docs.map(mapPortalAccountDoc);
         if (remoteAccounts.length > 0 || removedPortalAccountIdsRef.current.size > 0) {
           setUserAccounts((prev) =>
             mergeRemoteAndLocalById(remoteAccounts, prev, removedPortalAccountIdsRef.current)
+          );
+        }
+        if (snapshot.docs.length >= 2500) {
+          void fetchPaginatedFirestoreDocs('portal_accounts', baseConstraints, 5000).then(
+            (allDocs) => {
+              const allAccs = allDocs.map(mapPortalAccountDoc);
+              if (allAccs.length > 0) {
+                setUserAccounts((prev) =>
+                  mergeRemoteAndLocalById(allAccs, prev, removedPortalAccountIdsRef.current)
+                );
+              }
+            }
           );
         }
       },
@@ -1570,14 +1654,60 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => unsub();
   }, [authReady]);
 
-  // Sync SIAKAD academic records across devices for signed-in approved portal users
+  // Sync SIAKAD academic records across devices (>1,000+ students & grades via paginated fetch + live stream)
   useEffect(() => {
     if (!authReady || !isApprovedPortalAcademicUser) return;
-    const q = query(
-      collection(db, 'academic_records'),
-      where('academicScope', '==', ACADEMIC_SYNC_SCOPE),
-      limit(200)
-    );
+    const baseConstraints: QueryConstraint[] = [where('academicScope', '==', ACADEMIC_SYNC_SCOPE)];
+    const q = query(collection(db, 'academic_records'), ...baseConstraints, limit(2500));
+
+    const applyAcademicDocs = (docs: QueryDocumentSnapshot[]) => {
+      const remoteStudents: StudentRecord[] = [];
+      const remoteTeachers: TeacherRecord[] = [];
+      const remoteClasses: ClassRoomRecord[] = [];
+      const remoteSubjects: SubjectRecord[] = [];
+      const remoteGrades: StudentGradeRecord[] = [];
+
+      docs.forEach((d) => {
+        const raw = d.data();
+        try {
+          const parsed = JSON.parse(raw.detailsJson || '{}');
+          if (raw.recordType === 'student') remoteStudents.push({ ...parsed, id: d.id });
+          else if (raw.recordType === 'teacher') remoteTeachers.push({ ...parsed, id: d.id });
+          else if (raw.recordType === 'class') remoteClasses.push({ ...parsed, id: d.id });
+          else if (raw.recordType === 'subject') remoteSubjects.push({ ...parsed, id: d.id });
+          else if (raw.recordType === 'grade') remoteGrades.push({ ...parsed, id: d.id });
+        } catch {
+          // ignore malformed JSON
+        }
+      });
+
+      if (remoteStudents.length > 0 || removedAcademicIdsRef.current.size > 0) {
+        setStudents((prev) =>
+          mergeRemoteAndLocalById(remoteStudents, prev, removedAcademicIdsRef.current)
+        );
+      }
+      if (remoteTeachers.length > 0 || removedAcademicIdsRef.current.size > 0) {
+        setTeachers((prev) =>
+          mergeRemoteAndLocalById(remoteTeachers, prev, removedAcademicIdsRef.current)
+        );
+      }
+      if (remoteClasses.length > 0 || removedAcademicIdsRef.current.size > 0) {
+        setClasses((prev) =>
+          mergeRemoteAndLocalById(remoteClasses, prev, removedAcademicIdsRef.current)
+        );
+      }
+      if (remoteSubjects.length > 0 || removedAcademicIdsRef.current.size > 0) {
+        setSubjects((prev) =>
+          mergeRemoteAndLocalById(remoteSubjects, prev, removedAcademicIdsRef.current)
+        );
+      }
+      if (remoteGrades.length > 0 || removedAcademicIdsRef.current.size > 0) {
+        setGrades((prev) =>
+          mergeRemoteAndLocalById(remoteGrades, prev, removedAcademicIdsRef.current)
+        );
+      }
+    };
+
     const unsub = onSnapshot(
       q,
       (snapshot) => {
@@ -1588,50 +1718,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             removedAcademicIdsRef.current.delete(change.doc.id);
           }
         });
-
-        const remoteStudents: StudentRecord[] = [];
-        const remoteTeachers: TeacherRecord[] = [];
-        const remoteClasses: ClassRoomRecord[] = [];
-        const remoteSubjects: SubjectRecord[] = [];
-        const remoteGrades: StudentGradeRecord[] = [];
-
-        snapshot.docs.forEach((d) => {
-          const raw = d.data();
-          try {
-            const parsed = JSON.parse(raw.detailsJson || '{}');
-            if (raw.recordType === 'student') remoteStudents.push({ ...parsed, id: d.id });
-            else if (raw.recordType === 'teacher') remoteTeachers.push({ ...parsed, id: d.id });
-            else if (raw.recordType === 'class') remoteClasses.push({ ...parsed, id: d.id });
-            else if (raw.recordType === 'subject') remoteSubjects.push({ ...parsed, id: d.id });
-            else if (raw.recordType === 'grade') remoteGrades.push({ ...parsed, id: d.id });
-          } catch {
-            // ignore malformed JSON
-          }
-        });
-
-        if (remoteStudents.length > 0 || removedAcademicIdsRef.current.size > 0) {
-          setStudents((prev) =>
-            mergeRemoteAndLocalById(remoteStudents, prev, removedAcademicIdsRef.current)
-          );
-        }
-        if (remoteTeachers.length > 0 || removedAcademicIdsRef.current.size > 0) {
-          setTeachers((prev) =>
-            mergeRemoteAndLocalById(remoteTeachers, prev, removedAcademicIdsRef.current)
-          );
-        }
-        if (remoteClasses.length > 0 || removedAcademicIdsRef.current.size > 0) {
-          setClasses((prev) =>
-            mergeRemoteAndLocalById(remoteClasses, prev, removedAcademicIdsRef.current)
-          );
-        }
-        if (remoteSubjects.length > 0 || removedAcademicIdsRef.current.size > 0) {
-          setSubjects((prev) =>
-            mergeRemoteAndLocalById(remoteSubjects, prev, removedAcademicIdsRef.current)
-          );
-        }
-        if (remoteGrades.length > 0 || removedAcademicIdsRef.current.size > 0) {
-          setGrades((prev) =>
-            mergeRemoteAndLocalById(remoteGrades, prev, removedAcademicIdsRef.current)
+        applyAcademicDocs(snapshot.docs);
+        if (snapshot.docs.length >= 2500) {
+          void fetchPaginatedFirestoreDocs('academic_records', baseConstraints, 6000).then(
+            applyAcademicDocs
           );
         }
       },
@@ -1648,7 +1738,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const q = query(
       collection(db, 'login_activities'),
       where('monitorScope', '==', LOGIN_MONITOR_SCOPE),
-      limit(200)
+      limit(500)
     );
     const unsub = onSnapshot(
       q,
@@ -1674,7 +1764,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setLoginActivities((prev) =>
             mergeRemoteAndLocalById(remoteLogs, prev)
               .sort((a, b) => (b.isoTimestamp || '').localeCompare(a.isoTimestamp || ''))
-              .slice(0, 200)
+              .slice(0, 500)
           );
         }
       },
@@ -3339,6 +3429,335 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   };
 
+  const batchSyncAccountsToFirestore = async (accounts: ManagedUserAccount[]): Promise<number> => {
+    if (accounts.length === 0) return 0;
+    let totalWritten = 0;
+    const chunks = chunkArray(accounts, 400);
+    for (const chunk of chunks) {
+      const batch = writeBatch(db);
+      for (const acc of chunk) {
+        const safeId = (acc.id || `acc-${acc.username}`)
+          .replace(/[^a-zA-Z0-9_\-]/g, '-')
+          .slice(0, 128);
+        const safeWa = sanitizePhoneForDb(acc.whatsapp || '082326110578', 32) || '082326110578';
+        const safeRole: UserRole = acc.role === 'super_admin' ? 'admin_madrasah' : acc.role;
+        const approver = acc.approvedBy && acc.approvedBy.length >= 3 ? acc.approvedBy : 'Admin Madrasah';
+        batch.set(doc(db, 'portal_accounts', safeId), {
+          id: safeId,
+          username: acc.username.slice(0, 64),
+          email: acc.email.slice(0, 254),
+          whatsapp: safeWa.length >= 6 ? safeWa : '082326110578',
+          fullName: (acc.fullName || acc.username).slice(0, 150),
+          role: safeRole,
+          password: (acc.password || 'Nurussalam2027').slice(0, 128),
+          approvalStatus: acc.approvalStatus || 'approved',
+          linkedNisn: (acc.linkedNisn || '').slice(0, 32),
+          approvedBy: acc.approvalStatus === 'approved' ? approver.slice(0, 128) : '',
+          notes: (acc.notes || '').slice(0, 500),
+          createdDate: (acc.createdAt || toJakartaIsoDate()).slice(0, 20),
+          portalScope: PORTAL_STAFF_SCOPE,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      totalWritten += chunk.length;
+    }
+    return totalWritten;
+  };
+
+  const batchSyncSpmbToFirestore = async (records: SpmbApplicantRecord[]): Promise<number> => {
+    const validRecords = records.filter(
+      (r) =>
+        r &&
+        r.id !== 'spmb-seed-001' &&
+        /^[A-Z0-9\-]{5,40}$/.test(r.regNumber || '') &&
+        /^[0-9]{5,20}$/.test((r.nisn || '').trim())
+    );
+    if (validRecords.length === 0) return 0;
+
+    let totalWritten = 0;
+    const chunks = chunkArray(validRecords, 200);
+    for (const chunk of chunks) {
+      const createBatch = writeBatch(db);
+      const pendingStatusUpdates: SpmbApplicantRecord[] = [];
+
+      for (const item of chunk) {
+        const regKey = item.regNumber.slice(0, 40);
+        const safeWa = sanitizePhoneForDb(item.whatsapp || '082326110578', 24) || '082326110578';
+        const applicantUid =
+          isBootstrappedGoogleAdmin && firebaseUser ? firebaseUser.uid : 'guest-applicant';
+        const createdDate = (item.createdAt || toJakartaIsoDate()).slice(0, 20);
+
+        createBatch.set(doc(db, 'spmb_registrations', regKey), {
+          regNumber: regKey,
+          applicantUid,
+          fullName: (item.fullName || 'Calon Siswa').trim().slice(0, 150),
+          nisn: item.nisn.trim().slice(0, 20),
+          birthPlace: (item.birthPlace || 'Kudus').trim().slice(0, 100),
+          birthDate: (item.birthDate || '2014-01-01').trim().slice(0, 20),
+          gender: item.gender === 'P' ? 'P' : 'L',
+          previousSchool: (item.previousSchool || 'SD/MI').trim().slice(0, 150),
+          parentName: (item.parentName || 'Orang Tua/Wali').trim().slice(0, 150),
+          whatsapp: safeWa.length >= 8 ? safeWa : '082326110578',
+          address: (item.address || 'Kec. Gebog, Kudus').trim().slice(0, 500),
+          waveId: (item.waveId || 'gelombang-1').trim().slice(0, 64),
+          paymentMethod:
+            item.paymentMethod === 'transfer' || item.paymentMethod === 'tunai'
+              ? item.paymentMethod
+              : 'qris',
+          paymentStatus: 'menunggu',
+          selectionStatus: 'menunggu_verifikasi',
+          documentsSummary: (item.documentsSummary || 'Berkas terlampir').slice(0, 1000),
+          convertedToStudent: false,
+          staffScope: SPMB_STAFF_SCOPE,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        createBatch.set(doc(db, 'spmb_public_status', regKey), {
+          regNumber: regKey,
+          nisn: item.nisn.trim().slice(0, 20),
+          fullName: (item.fullName || 'Calon Siswa').trim().slice(0, 150),
+          waveId: (item.waveId || 'gelombang-1').trim().slice(0, 64),
+          paymentMethod:
+            item.paymentMethod === 'transfer' || item.paymentMethod === 'tunai'
+              ? item.paymentMethod
+              : 'qris',
+          paymentStatus: 'menunggu',
+          selectionStatus: 'menunggu_verifikasi',
+          convertedToStudent: false,
+          createdDate,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (
+          item.paymentStatus !== 'menunggu' ||
+          item.selectionStatus !== 'menunggu_verifikasi' ||
+          Boolean(item.convertedToStudent)
+        ) {
+          pendingStatusUpdates.push(item);
+        }
+      }
+
+      await createBatch.commit();
+
+      if (pendingStatusUpdates.length > 0) {
+        const updateBatch = writeBatch(db);
+        for (const item of pendingStatusUpdates) {
+          const regKey = item.regNumber.slice(0, 40);
+          updateBatch.update(doc(db, 'spmb_registrations', regKey), {
+            paymentStatus: item.paymentStatus || 'menunggu',
+            selectionStatus: item.selectionStatus || 'menunggu_verifikasi',
+            convertedToStudent: Boolean(item.convertedToStudent),
+            updatedAt: serverTimestamp(),
+          });
+          updateBatch.update(doc(db, 'spmb_public_status', regKey), {
+            paymentStatus: item.paymentStatus || 'menunggu',
+            selectionStatus: item.selectionStatus || 'menunggu_verifikasi',
+            convertedToStudent: Boolean(item.convertedToStudent),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await updateBatch.commit();
+      }
+      totalWritten += chunk.length;
+    }
+    return totalWritten;
+  };
+
+  const batchSyncAcademicItemsToFirestore = async (
+    recordType: 'student' | 'teacher' | 'class' | 'subject' | 'grade',
+    items: Array<{ id: string; code: string; title: string; academicYear: string; payload: unknown }>
+  ): Promise<number> => {
+    if (items.length === 0) return 0;
+    const ownerUid =
+      isBootstrappedGoogleAdmin && firebaseUser ? firebaseUser.uid : 'portal-academic-sync';
+    let written = 0;
+    for (const chunk of chunkArray(items, 400)) {
+      const batch = writeBatch(db);
+      for (const entry of chunk) {
+        const safeId = entry.id.replace(/[^a-zA-Z0-9_\-]/g, '-').slice(0, 128);
+        batch.set(doc(db, 'academic_records', safeId), {
+          recordType,
+          ownerUid,
+          code: (entry.code || safeId).slice(0, 64),
+          title: (entry.title || safeId).slice(0, 200),
+          academicYear: (entry.academicYear || '2027/2028').slice(0, 20),
+          detailsJson: JSON.stringify(entry.payload).slice(0, 8000),
+          academicScope: ACADEMIC_SYNC_SCOPE,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      written += chunk.length;
+    }
+    return written;
+  };
+
+  const bulkImportAccounts: SchoolContextValue['bulkImportAccounts'] = async (rows) => {
+    if (!canManageAccountAndPassword(activeRole, 'siswa', activeApprovalStatus)) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount: rows.length,
+        message: 'Akses ditolak: Hanya Super Admin atau Admin Madrasah yang dapat mengimpor akun massal.',
+      };
+    }
+
+    const existingUsernames = new Set(userAccounts.map((a) => a.username.toLowerCase()));
+    const existingEmails = new Set(userAccounts.map((a) => a.email.toLowerCase()));
+    const approverLabel = activeRole === 'super_admin' ? 'Super Admin' : 'Admin Madrasah';
+    const createdDate = toJakartaIsoDate();
+
+    const newAccounts: ManagedUserAccount[] = [];
+    let skippedCount = 0;
+
+    rows.forEach((row, index) => {
+      const cleanUser = row.username.trim().toLowerCase();
+      const cleanEmail = row.email.trim().toLowerCase();
+      if (!cleanUser || !cleanEmail || existingUsernames.has(cleanUser) || existingEmails.has(cleanEmail)) {
+        skippedCount += 1;
+        return;
+      }
+      existingUsernames.add(cleanUser);
+      existingEmails.add(cleanEmail);
+      const safeId = `acc-imp-${cleanUser.replace(/[^a-z0-9_\-]/g, '-')}-${Date.now().toString(36)}-${index}`.slice(0, 120);
+      newAccounts.push({
+        id: safeId,
+        username: row.username.trim().slice(0, 64),
+        email: row.email.trim().slice(0, 254),
+        whatsapp: row.whatsapp,
+        fullName: row.fullName.trim().slice(0, 150),
+        role: row.role,
+        password: row.password,
+        approvalStatus: 'approved',
+        approvedBy: approverLabel,
+        linkedNisn: row.linkedNisn,
+        createdAt: createdDate,
+        notes: `Impor massal terverifikasi oleh ${approverLabel}`,
+      });
+    });
+
+    if (newAccounts.length === 0) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount,
+        message: `Tidak ada akun baru untuk diimpor (${skippedCount} dilewati karena username/email sudah terdaftar).`,
+      };
+    }
+
+    setIsCloudSyncing(true);
+    try {
+      const savedCount = await batchSyncAccountsToFirestore(newAccounts);
+      setUserAccounts((prev) => mergeRemoteAndLocalById(newAccounts, prev));
+      appendAuditLog(
+        'BULK_IMPORT_ACCOUNTS_FIRESTORE',
+        'portal_accounts',
+        `${approverLabel} mengimpor & menyimpan ${savedCount} akun massal ke Firebase Firestore.`,
+        'Firestore'
+      );
+      return {
+        ok: true,
+        importedCount: savedCount,
+        skippedCount,
+        message: `${savedCount} akun baru berhasil disimpan ke Firebase Firestore${
+          skippedCount > 0 ? ` (${skippedCount} duplikat dilewati)` : ''
+        }.`,
+      };
+    } catch (error) {
+      console.error('Bulk account Firestore save failed:', error);
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount,
+        message: 'Gagal menyimpan akun massal ke Firebase Firestore. Periksa koneksi internet lalu coba ulang.',
+      };
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
+
+  const syncAllLocalRecordsToFirebase: SchoolContextValue['syncAllLocalRecordsToFirebase'] =
+    async () => {
+      if (!isBootstrappedGoogleAdmin && !isApprovedPortalAdmin && !isApprovedPortalSpmbStaff) {
+        return {
+          ok: false,
+          syncedAccounts: 0,
+          syncedSpmb: 0,
+          message: 'Akses ditolak: Hanya Admin / Panitia yang dapat menyinkronkan data massal.',
+        };
+      }
+      setIsCloudSyncing(true);
+      try {
+        const accountsToSync = userAccounts.filter((a) => a.role !== 'super_admin');
+        const syncedAccounts = isApprovedPortalAdmin || isBootstrappedGoogleAdmin
+          ? await batchSyncAccountsToFirestore(accountsToSync)
+          : 0;
+        const syncedSpmb = await batchSyncSpmbToFirestore(spmbList);
+        appendAuditLog(
+          'FIRESTORE_FULL_BATCH_SYNC',
+          'cloud_sync',
+          `Sinkronisasi batch Firebase selesai: ${syncedAccounts} akun & ${syncedSpmb} pendaftar SPMB.`,
+          'Firestore'
+        );
+        return {
+          ok: true,
+          syncedAccounts,
+          syncedSpmb,
+          message: `Sinkronisasi ke Firebase selesai (${syncedAccounts} akun & ${syncedSpmb} pendaftar SPMB tersimpan di cloud).`,
+        };
+      } catch (err) {
+        console.error('Full Firestore sync notice:', err);
+        return {
+          ok: false,
+          syncedAccounts: 0,
+          syncedSpmb: 0,
+          message: 'Sebagian data gagal disinkronkan ke Firebase. Pastikan koneksi stabil.',
+        };
+      } finally {
+        setIsCloudSyncing(false);
+      }
+    };
+
+  const refreshCloudCollectionData = async () => {
+    setIsCloudSyncing(true);
+    try {
+      const accDocs = await fetchPaginatedFirestoreDocs(
+        'portal_accounts',
+        [where('portalScope', '==', PORTAL_STAFF_SCOPE)],
+        5000
+      );
+      if (accDocs.length > 0) {
+        setUserAccounts((prev) =>
+          mergeRemoteAndLocalById(
+            accDocs.map(mapPortalAccountDoc),
+            prev,
+            removedPortalAccountIdsRef.current
+          )
+        );
+      }
+
+      if (isBootstrappedGoogleAdmin || isApprovedPortalSpmbStaff) {
+        const spmbConstraints = isBootstrappedGoogleAdmin
+          ? []
+          : [where('staffScope', '==', SPMB_STAFF_SCOPE)];
+        const spmbDocs = await fetchPaginatedFirestoreDocs(
+          'spmb_registrations',
+          spmbConstraints,
+          5000
+        );
+        if (spmbDocs.length > 0) {
+          setSpmbList((prev) => mergeRemoteAndLocalSpmb(spmbDocs.map(mapSpmbDoc), prev));
+        }
+      }
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
+
   const applySuperAdminJsonImport: SchoolContextValue['applySuperAdminJsonImport'] = async (
     parsed
   ) => {
@@ -3349,66 +3768,157 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
+    setIsCloudSyncing(true);
     const restoredParts: string[] = [];
 
-    if (parsed.siteControl && typeof parsed.siteControl === 'object') {
-      const nextSiteControl: SiteMaintenanceConfig = {
-        ...DEFAULT_SITE_MAINTENANCE,
-        ...(parsed.siteControl as Partial<SiteMaintenanceConfig>),
-        updatedAt: new Date().toISOString(),
-        updatedBy: loggedInAccount?.fullName || 'Super Admin (JSON Import)',
+    try {
+      if (parsed.siteControl && typeof parsed.siteControl === 'object') {
+        const nextSiteControl: SiteMaintenanceConfig = {
+          ...DEFAULT_SITE_MAINTENANCE,
+          ...(parsed.siteControl as Partial<SiteMaintenanceConfig>),
+          updatedAt: new Date().toISOString(),
+          updatedBy: loggedInAccount?.fullName || 'Super Admin (JSON Import)',
+        };
+        setSiteControl(nextSiteControl);
+        await setDoc(doc(db, 'cms_settings', 'site_status'), {
+          sectionKey: 'site_status',
+          title: (nextSiteControl.maintenanceTitle || 'Status Website').slice(0, 280),
+          subtitle: (nextSiteControl.maintenanceMessage || '-').slice(0, 2800),
+          payloadJson: JSON.stringify(nextSiteControl),
+          updatedBy:
+            isBootstrappedGoogleAdmin && firebaseUser
+              ? firebaseUser.uid
+              : 'portal-admin-session',
+          updatedAt: serverTimestamp(),
+        }).catch((err) => console.warn('Site control JSON sync notice:', err));
+        restoredParts.push('Status Website');
+      }
+
+      if (parsed.cms && typeof parsed.cms === 'object') {
+        await importCmsJson(parsed.cms as MadrasahCmsState);
+        restoredParts.push('CMS Website');
+      } else if (parsed.hero && typeof parsed.hero === 'object') {
+        await importCmsJson(parsed as unknown as MadrasahCmsState);
+        restoredParts.push('CMS Website');
+      }
+
+      if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
+        const incoming = parsed.accounts as ManagedUserAccount[];
+        const hasSuperAdmin = incoming.some((a) => a.role === 'super_admin');
+        const fallbackSuper = userAccounts.find((a) => a.role === 'super_admin');
+        const nextAccList =
+          hasSuperAdmin || !fallbackSuper ? incoming : [fallbackSuper, ...incoming];
+        setUserAccounts(nextAccList);
+        const nonSuper = incoming.filter((a) => a.role !== 'super_admin');
+        await batchSyncAccountsToFirestore(nonSuper).catch((err) =>
+          console.warn('JSON accounts batch sync notice:', err)
+        );
+        restoredParts.push(`Akun Portal (${incoming.length})`);
+      }
+
+      if (Array.isArray(parsed.loginActivities)) {
+        setLoginActivities(parsed.loginActivities as LoginActivityRecord[]);
+        restoredParts.push('Log Aktivitas Login');
+      }
+
+      if (Array.isArray(parsed.spmbRegistrations)) {
+        const spmbArr = parsed.spmbRegistrations as SpmbApplicantRecord[];
+        setSpmbList(spmbArr);
+        await batchSyncSpmbToFirestore(spmbArr).catch((err) =>
+          console.warn('JSON SPMB batch sync notice:', err)
+        );
+        restoredParts.push(`Data SPMB (${spmbArr.length})`);
+      }
+
+      if (parsed.academic && typeof parsed.academic === 'object') {
+        const acad = parsed.academic as Record<string, unknown>;
+        if (Array.isArray(acad.students)) {
+          const stus = acad.students as StudentRecord[];
+          setStudents(stus);
+          await batchSyncAcademicItemsToFirestore(
+            'student',
+            stus.map((s) => ({
+              id: s.id,
+              code: s.nisn,
+              title: s.fullName,
+              academicYear: s.academicYear,
+              payload: s,
+            }))
+          ).catch(() => undefined);
+        }
+        if (Array.isArray(acad.teachers)) {
+          const tchs = acad.teachers as TeacherRecord[];
+          setTeachers(tchs);
+          await batchSyncAcademicItemsToFirestore(
+            'teacher',
+            tchs.map((t) => ({
+              id: t.id,
+              code: t.nip,
+              title: t.fullName,
+              academicYear: '2027/2028',
+              payload: t,
+            }))
+          ).catch(() => undefined);
+        }
+        if (Array.isArray(acad.classes)) {
+          const cls = acad.classes as ClassRoomRecord[];
+          setClasses(cls);
+          await batchSyncAcademicItemsToFirestore(
+            'class',
+            cls.map((c) => ({
+              id: c.id,
+              code: c.name,
+              title: `Kelas ${c.name}`,
+              academicYear: c.academicYear,
+              payload: c,
+            }))
+          ).catch(() => undefined);
+        }
+        if (Array.isArray(acad.subjects)) {
+          const subjs = acad.subjects as SubjectRecord[];
+          setSubjects(subjs);
+          await batchSyncAcademicItemsToFirestore(
+            'subject',
+            subjs.map((s) => ({
+              id: s.id,
+              code: s.code,
+              title: s.name,
+              academicYear: '2027/2028',
+              payload: s,
+            }))
+          ).catch(() => undefined);
+        }
+        if (Array.isArray(acad.grades)) {
+          const grds = acad.grades as StudentGradeRecord[];
+          setGrades(grds);
+          await batchSyncAcademicItemsToFirestore(
+            'grade',
+            grds.map((g) => ({
+              id: g.id,
+              code: `${g.studentNisn}-${g.subjectCode}`,
+              title: `${g.studentName} - ${g.subjectName}`,
+              academicYear: '2027/2028',
+              payload: g,
+            }))
+          ).catch(() => undefined);
+        }
+        restoredParts.push('Data Akademik SIAKAD');
+      }
+
+      appendAuditLog(
+        'SUPER_ADMIN_JSON_IMPORT',
+        'system_json',
+        `Super Admin menerapkan & menyinkronkan ke Firebase: ${restoredParts.join(', ') || 'Umum'}.`,
+        'Firestore'
+      );
+
+      return {
+        ok: true,
+        message: `JSON Sistem berhasil diterapkan dan disinkronkan ke Firebase untuk: ${restoredParts.join(', ')}.`,
       };
-      setSiteControl(nextSiteControl);
-      restoredParts.push('Status Website');
+    } finally {
+      setIsCloudSyncing(false);
     }
-
-    if (parsed.cms && typeof parsed.cms === 'object') {
-      await importCmsJson(parsed.cms as MadrasahCmsState);
-      restoredParts.push('CMS Website');
-    } else if (parsed.hero && typeof parsed.hero === 'object') {
-      await importCmsJson(parsed as unknown as MadrasahCmsState);
-      restoredParts.push('CMS Website');
-    }
-
-    if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
-      const incoming = parsed.accounts as ManagedUserAccount[];
-      const hasSuperAdmin = incoming.some((a) => a.role === 'super_admin');
-      const fallbackSuper = userAccounts.find((a) => a.role === 'super_admin');
-      setUserAccounts(hasSuperAdmin || !fallbackSuper ? incoming : [fallbackSuper, ...incoming]);
-      restoredParts.push('Akun Portal');
-    }
-
-    if (Array.isArray(parsed.loginActivities)) {
-      setLoginActivities(parsed.loginActivities as LoginActivityRecord[]);
-      restoredParts.push('Log Aktivitas Login');
-    }
-
-    if (Array.isArray(parsed.spmbRegistrations)) {
-      setSpmbList(parsed.spmbRegistrations as SpmbApplicantRecord[]);
-      restoredParts.push('Data SPMB');
-    }
-
-    if (parsed.academic && typeof parsed.academic === 'object') {
-      const acad = parsed.academic as Record<string, unknown>;
-      if (Array.isArray(acad.students)) setStudents(acad.students as StudentRecord[]);
-      if (Array.isArray(acad.teachers)) setTeachers(acad.teachers as TeacherRecord[]);
-      if (Array.isArray(acad.classes)) setClasses(acad.classes as ClassRoomRecord[]);
-      if (Array.isArray(acad.subjects)) setSubjects(acad.subjects as SubjectRecord[]);
-      if (Array.isArray(acad.grades)) setGrades(acad.grades as StudentGradeRecord[]);
-      restoredParts.push('Data Akademik SIAKAD');
-    }
-
-    appendAuditLog(
-      'SUPER_ADMIN_JSON_IMPORT',
-      'system_json',
-      `Super Admin menerapkan konfigurasi JSON untuk bagian: ${restoredParts.join(', ') || 'Umum'}.`,
-      'Firestore'
-    );
-
-    return {
-      ok: true,
-      message: `JSON Sistem berhasil diterapkan untuk: ${restoredParts.join(', ')}.`,
-    };
   };
 
   const clearLoginActivities: SchoolContextValue['clearLoginActivities'] = () => {
@@ -3451,10 +3961,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         auditLogs,
         siteControl,
         loginActivities,
+        isCloudSyncing,
         setActiveRole,
         setVerifiedChildNisn,
         updateSiteControl,
         applySuperAdminJsonImport,
+        bulkImportAccounts,
+        syncAllLocalRecordsToFirebase,
+        refreshCloudCollectionData,
         clearLoginActivities,
         loginWithCredentials,
         registerNewAccount,

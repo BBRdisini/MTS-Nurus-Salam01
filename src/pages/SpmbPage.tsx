@@ -1030,9 +1030,9 @@ export const SpmbPage: React.FC = () => {
               {spmbList.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-slate-500 font-semibold">
-                    Pilih Cepat Pendaftar Terdaftar:
+                    Pendaftar Terbaru ({Math.min(10, spmbList.length)} dari {spmbList.length}):
                   </span>
-                  {spmbList.map((item) => (
+                  {spmbList.slice(0, 10).map((item) => (
                     <button
                       key={item.id}
                       type="button"
@@ -1047,6 +1047,11 @@ export const SpmbPage: React.FC = () => {
                       {item.regNumber} ({item.fullName})
                     </button>
                   ))}
+                  {spmbList.length > 10 && (
+                    <span className="text-[11px] text-slate-500">
+                      Gunakan kolom pencarian di atas untuk mencari pendaftar lainnya.
+                    </span>
+                  )}
                 </div>
               )}
 

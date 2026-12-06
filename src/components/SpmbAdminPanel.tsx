@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   FileDown,
   FileSpreadsheet,
   Filter,
@@ -16,6 +18,7 @@ import {
   formatIndonesianDayAndDate,
   formatSpmbPaymentStatusLabel,
   formatSpmbSelectionLabel,
+  paginateItems,
   SpmbFilterCriteria,
   summarizeSpmbApplicants,
   toJakartaIsoDate,
@@ -56,12 +59,19 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
   onToast,
 }) => {
   const [filters, setFilters] = useState<SpmbFilterCriteria>(DEFAULT_SPMB_FILTERS);
+  const [spmbPage, setSpmbPage] = useState(1);
+  const [spmbPageSize, setSpmbPageSize] = useState(25);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const filteredList = useMemo(
     () => filterSpmbApplicants(spmbList, filters),
     [spmbList, filters]
+  );
+
+  const pagedSpmb = useMemo(
+    () => paginateItems(filteredList, spmbPage, spmbPageSize),
+    [filteredList, spmbPage, spmbPageSize]
   );
 
   const summary = useMemo(
@@ -93,6 +103,7 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
 
   const handleResetFilters = () => {
     setFilters(DEFAULT_SPMB_FILTERS);
+    setSpmbPage(1);
   };
 
   const handleDownloadPdf = () => {
@@ -265,9 +276,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
                   id="spmb-filter-query"
                   type="text"
                   value={filters.query}
-                  onChange={(e) =>
-                    setFilters((prev) => ({ ...prev, query: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setFilters((prev) => ({ ...prev, query: e.target.value }));
+                    setSpmbPage(1);
+                  }}
                   placeholder="Ketik nama, NISN, asal sekolah, atau hari..."
                   className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F] focus:outline-none focus:border-[#087A48]"
                 />
@@ -284,9 +296,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
               <select
                 id="spmb-filter-wave"
                 value={filters.waveId}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, waveId: e.target.value }))
-                }
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, waveId: e.target.value }));
+                  setSpmbPage(1);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F]"
               >
                 <option value="all">Semua Gelombang</option>
@@ -308,9 +321,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
               <select
                 id="spmb-filter-selection"
                 value={filters.selectionStatus}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, selectionStatus: e.target.value }))
-                }
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, selectionStatus: e.target.value }));
+                  setSpmbPage(1);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F]"
               >
                 <option value="all">Semua Status Seleksi</option>
@@ -332,9 +346,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
               <select
                 id="spmb-filter-payment-status"
                 value={filters.paymentStatus}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, paymentStatus: e.target.value }))
-                }
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, paymentStatus: e.target.value }));
+                  setSpmbPage(1);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F]"
               >
                 <option value="all">Semua Status Pembayaran</option>
@@ -354,9 +369,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
               <select
                 id="spmb-filter-gender"
                 value={filters.gender}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, gender: e.target.value }))
-                }
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, gender: e.target.value }));
+                  setSpmbPage(1);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F]"
               >
                 <option value="all">Semua (L / P)</option>
@@ -376,9 +392,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
                 id="spmb-filter-date-from"
                 type="date"
                 value={filters.dateFrom}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))
-                }
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, dateFrom: e.target.value }));
+                  setSpmbPage(1);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F] font-mono-tabular"
               />
             </div>
@@ -394,9 +411,10 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
                 id="spmb-filter-date-to"
                 type="date"
                 value={filters.dateTo}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, dateTo: e.target.value }))
-                }
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, dateTo: e.target.value }));
+                  setSpmbPage(1);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#102B3F] font-mono-tabular"
               />
             </div>
@@ -427,7 +445,7 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70">
-              {filteredList.length === 0 ? (
+              {pagedSpmb.pageItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 px-4 text-center space-y-3">
                     <p className="text-sm font-bold text-[#102B3F]">
@@ -449,7 +467,7 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredList.map((app) => {
+                pagedSpmb.pageItems.map((app) => {
                   const dt = formatIndonesianDayAndDate(app.createdAt);
                   return (
                     <tr key={app.id} className="hover:bg-slate-50 align-top">
@@ -566,6 +584,69 @@ export const SpmbAdminPanel: React.FC<SpmbAdminPanelProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* SPMB Table Pagination Bar (Optimized for 500+ Registrants) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs">
+          <div className="text-slate-600">
+            Menampilkan{' '}
+            <span className="font-mono-tabular font-bold text-[#102B3F]">
+              {pagedSpmb.startIndex}–{pagedSpmb.endIndex}
+            </span>{' '}
+            dari{' '}
+            <span className="font-mono-tabular font-bold text-[#087A48]">
+              {pagedSpmb.totalItems}
+            </span>{' '}
+            pendaftar terfilter (Total di database: {spmbList.length} · Kapasitas 500+ Firebase)
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="spmb-page-size"
+              className="text-[11px] font-bold text-slate-600"
+            >
+              Baris:
+            </label>
+            <select
+              id="spmb-page-size"
+              value={spmbPageSize}
+              onChange={(e) => {
+                setSpmbPageSize(Number(e.target.value));
+                setSpmbPage(1);
+              }}
+              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono-tabular"
+            >
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setSpmbPage((p) => Math.max(1, p - 1))}
+              disabled={pagedSpmb.currentPage <= 1}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-[#102B3F] hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Sebelumnya</span>
+            </button>
+
+            <span className="px-2.5 py-1.5 rounded-lg bg-[#F5F7F5] border border-slate-200 font-mono-tabular font-bold text-[#102B3F]">
+              Hal {pagedSpmb.currentPage} / {pagedSpmb.totalPages}
+            </span>
+
+            <button
+              type="button"
+              onClick={() =>
+                setSpmbPage((p) => Math.min(pagedSpmb.totalPages, p + 1))
+              }
+              disabled={pagedSpmb.currentPage >= pagedSpmb.totalPages}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-[#102B3F] hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <span>Berikutnya</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 

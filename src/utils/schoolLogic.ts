@@ -1440,4 +1440,266 @@ export function describeActiveSpmbFilters(
   return parts.length > 0 ? parts.join(' · ') : 'Semua Data Pendaftar (Tanpa Filter)';
 }
 
+export interface PaginationResult<T> {
+  pageItems: T[];
+  currentPage: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  startIndex: number;
+  endIndex: number;
+}
+
+/**
+ * Slices large collections (1,000+ accounts or 500+ SPMB registrants) into bounded UI pages
+ * while preserving deterministic bounds.
+ */
+export function paginateItems<T>(
+  items: T[],
+  requestedPage: number,
+  pageSize = 25
+): PaginationResult<T> {
+  const safePageSize = Math.max(1, Math.min(200, Math.floor(pageSize) || 25));
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
+  const currentPage = Math.max(1, Math.min(totalPages, Math.floor(requestedPage) || 1));
+  const startOffset = (currentPage - 1) * safePageSize;
+  const pageItems = items.slice(startOffset, startOffset + safePageSize);
+  return {
+    pageItems,
+    currentPage,
+    pageSize: safePageSize,
+    totalItems,
+    totalPages,
+    startIndex: totalItems === 0 ? 0 : startOffset + 1,
+    endIndex: startOffset + pageItems.length,
+  };
+}
+
+/**
+ * Splits large arrays into deterministic chunks (e.g. 400 docs/batch for Firestore writeBatch limit 500).
+ */
+export function chunkArray<T>(items: T[], chunkSize = 400): T[][] {
+  const size = Math.max(1, Math.floor(chunkSize) || 400);
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+export interface SearchablePortalAccount {
+  id: string;
+  username: string;
+  email: string;
+  whatsapp: string;
+  fullName: string;
+  role: UserRole;
+  approvalStatus: AccountApprovalStatus;
+  linkedNisn?: string;
+}
+
+export function filterPortalAccounts<T extends SearchablePortalAccount>(
+  accounts: T[],
+  rawQuery = '',
+  roleFilter = 'ALL',
+  statusFilter = 'ALL'
+): T[] {
+  const q = rawQuery.trim().toLowerCase();
+  return accounts.filter((acc) => {
+    if (roleFilter !== 'ALL' && acc.role !== roleFilter) return false;
+    if (statusFilter !== 'ALL' && acc.approvalStatus !== statusFilter) return false;
+    if (!q) return true;
+    const haystack = [
+      acc.fullName,
+      acc.username,
+      acc.email,
+      acc.whatsapp,
+      acc.linkedNisn || '',
+      acc.role,
+      acc.approvalStatus,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export interface ParsedBulkAccountRow {
+  fullName: string;
+  username: string;
+  email: string;
+  whatsapp: string;
+  role: UserRole;
+  password: string;
+  linkedNisn?: string;
+}
+
+const ALLOWED_BULK_ROLES: ReadonlySet<UserRole> = new Set([
+  'wali_murid',
+  'siswa',
+  'guru',
+  'panitia_spmb',
+  'admin_madrasah',
+]);
+
+/**
+ * Parses bulk CSV/TSV or JSON input into validated portal account rows ready for batched Firestore persistence.
+ * CSV column order: fullName, username, email, whatsapp, role, password, linkedNisn
+ */
+export function parseBulkAccountsInput(rawText: string): {
+  ok: boolean;
+  accounts: ParsedBulkAccountRow[];
+  skippedCount: number;
+  errors: string[];
+} {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      accounts: [],
+      skippedCount: 0,
+      errors: ['Isi data CSV atau JSON akun terlebih dahulu.'],
+    };
+  }
+
+  const normalizeRow = (raw: Record<string, unknown>): ParsedBulkAccountRow | null => {
+    const fullName = String(raw.fullName || raw.nama || '').trim().slice(0, 150);
+    const rawUsername = String(raw.username || '').trim().toLowerCase().replace(/[^a-z0-9._\-]/g, '');
+    const email = String(raw.email || '').trim().slice(0, 254);
+    const whatsapp = sanitizePhoneForDb(String(raw.whatsapp || raw.wa || '082326110578'), 24) || '082326110578';
+    const rawRole = String(raw.role || 'siswa').trim().toLowerCase() as UserRole;
+    const role: UserRole = ALLOWED_BULK_ROLES.has(rawRole) ? rawRole : 'siswa';
+    const password = String(raw.password || 'Nurussalam2027').trim().slice(0, 128);
+    const linkedNisn = String(raw.linkedNisn || raw.nisn || '').trim().replace(/[^0-9]/g, '').slice(0, 20);
+
+    if (fullName.length < 2 || rawUsername.length < 3 || !email.includes('@') || password.length < 6) {
+      return null;
+    }
+
+    return {
+      fullName,
+      username: rawUsername.slice(0, 64),
+      email,
+      whatsapp: whatsapp.length >= 6 ? whatsapp : '082326110578',
+      role,
+      password,
+      linkedNisn: linkedNisn || undefined,
+    };
+  };
+
+  const results: ParsedBulkAccountRow[] = [];
+  const seenKeys = new Set<string>();
+  let skippedCount = 0;
+  const errors: string[] = [];
+
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray((parsed as Record<string, unknown>)?.accounts)
+        ? ((parsed as Record<string, unknown>).accounts as unknown[])
+        : null;
+
+      if (!list) {
+        return {
+          ok: false,
+          accounts: [],
+          skippedCount: 0,
+          errors: ['Format JSON harus berupa array akun [...] atau objek { "accounts": [...] }.'],
+        };
+      }
+
+      for (const item of list) {
+        if (!item || typeof item !== 'object') {
+          skippedCount += 1;
+          continue;
+        }
+        const row = normalizeRow(item as Record<string, unknown>);
+        if (!row) {
+          skippedCount += 1;
+          continue;
+        }
+        const key = row.username.toLowerCase();
+        if (seenKeys.has(key)) {
+          skippedCount += 1;
+          continue;
+        }
+        seenKeys.add(key);
+        results.push(row);
+      }
+    } catch {
+      return {
+        ok: false,
+        accounts: [],
+        skippedCount: 0,
+        errors: ['JSON akun tidak valid. Periksa format tanda kurung atau koma.'],
+      };
+    }
+  } else {
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    lines.forEach((line, idx) => {
+      const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
+      const cols = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+      if (
+        idx === 0 &&
+        cols[0]?.toLowerCase().includes('nama') &&
+        (cols[1]?.toLowerCase().includes('username') || cols[2]?.toLowerCase().includes('email'))
+      ) {
+        return; // skip header row
+      }
+      const row = normalizeRow({
+        fullName: cols[0] || '',
+        username: cols[1] || '',
+        email: cols[2] || '',
+        whatsapp: cols[3] || '082326110578',
+        role: cols[4] || 'siswa',
+        password: cols[5] || 'Nurussalam2027',
+        linkedNisn: cols[6] || '',
+      });
+      if (!row) {
+        skippedCount += 1;
+        if (errors.length < 5) {
+          errors.push(`Baris ${idx + 1}: pastikan Nama, Username (>=3), Email valid, dan Password (>=6) terisi.`);
+        }
+        return;
+      }
+      const key = row.username.toLowerCase();
+      if (seenKeys.has(key)) {
+        skippedCount += 1;
+        return;
+      }
+      seenKeys.add(key);
+      results.push(row);
+    });
+  }
+
+  return {
+    ok: results.length > 0,
+    accounts: results,
+    skippedCount,
+    errors,
+  };
+}
+
+/**
+ * Serializes a bounded slice of items for localStorage so 1,000+ accounts & 500+ registrants
+ * never exceed the 5MB browser localStorage quota while full data remains in Firebase Firestore.
+ */
+export function buildCompactStorageJson<T>(
+  items: T[],
+  maxItems = 250,
+  maxBytes = 750000
+): string {
+  const capped = items.slice(0, maxItems);
+  const serialized = JSON.stringify(capped);
+  if (serialized.length <= maxBytes) {
+    return serialized;
+  }
+  const smaller = items.slice(0, Math.min(80, maxItems));
+  return JSON.stringify(smaller);
+}
+
+
 
