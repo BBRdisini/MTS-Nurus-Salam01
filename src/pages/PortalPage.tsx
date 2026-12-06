@@ -51,6 +51,7 @@ import {
 import { CmsManagerPanel, CmsSubTab } from '../components/CmsManagerPanel';
 import { StudentQuickPicker } from '../components/StudentQuickPicker';
 import { SuperAdminControlPanel } from '../components/SuperAdminControlPanel';
+import { SpmbAdminPanel } from '../components/SpmbAdminPanel';
 
 const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; desc: string }> = {
   super_admin: {
@@ -1008,8 +1009,8 @@ export const PortalPage: React.FC = () => {
   const currentRoleInfo = ROLE_DESCRIPTIONS[activeRole];
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5] py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+    <div className="min-h-screen bg-[#F5F7F5] py-8 print:bg-white print:py-0">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 print:max-w-none print:px-0 print:space-y-0">
         {/* Top Authenticated User Header — Shows ONLY the logged-in account's own role and logout button */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs no-print">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1226,7 +1227,7 @@ export const PortalPage: React.FC = () => {
             </aside>
 
             {/* Main Workspace Panel */}
-            <main className="lg:col-span-9 space-y-6">
+            <main className="lg:col-span-9 print:col-span-12 space-y-6">
               {/* MODULE 00: KONTROL EKSKLUSIF SUPER ADMIN (WEB, JSON & MONITOR LOGIN) */}
               {activeModule === 'super_admin_control' &&
                 canRoleAccessModule(
@@ -2042,121 +2043,17 @@ export const PortalPage: React.FC = () => {
               {/* MODULE 3: DASHBOARD PANITIA SPMB */}
               {activeModule === 'spmb_admin' &&
                 canRoleAccessModule(activeRole, 'spmb_admin', activeApprovalStatus) && (
-                  <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                      <div>
-                        <h2 className="text-base font-extrabold text-[#102B3F]">
-                          Dashboard Panitia SPMB 2027/2028 — Verifikasi &amp; Konversi Siswa
-                        </h2>
-                        <p className="text-xs text-slate-500">
-                          Verifikasi berkas dan pembayaran, umumkan kelulusan seleksi, kirim WhatsApp Fonnte, dan konversi ke Database Siswa Aktif.
-                        </p>
-                      </div>
-                      <span className="text-xs font-mono-tabular font-bold text-[#087A48]">
-                        Total Pendaftar: {spmbList.length} Calon Siswa
-                      </span>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-500">
-                            <th className="py-3 px-3 font-bold">No. Pendaftaran</th>
-                            <th className="py-3 px-3 font-bold">Nama &amp; NISN</th>
-                            <th className="py-3 px-3 font-bold">Asal Sekolah &amp; WA</th>
-                            <th className="py-3 px-3 font-bold">Pembayaran</th>
-                            <th className="py-3 px-3 font-bold">Status Seleksi</th>
-                            <th className="py-3 px-3 font-bold text-right">
-                              Tindakan Panitia
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200/70">
-                          {spmbList.map((app) => (
-                            <tr key={app.id} className="hover:bg-slate-50">
-                              <td className="py-3 px-3 font-mono-tabular font-bold text-[#087A48]">
-                                {app.regNumber}
-                              </td>
-                              <td className="py-3 px-3">
-                                <div className="font-bold text-[#102B3F]">
-                                  {app.fullName}
-                                </div>
-                                <div className="font-mono-tabular text-slate-500">
-                                  NISN: {app.nisn}
-                                </div>
-                              </td>
-                              <td className="py-3 px-3">
-                                <div>{app.previousSchool}</div>
-                                <div className="font-mono-tabular text-[#16A34A] font-bold flex items-center gap-1 mt-0.5">
-                                  <WhatsAppIcon className="w-3 h-3 shrink-0" />
-                                  <span>{app.whatsapp}</span>
-                                </div>
-                              </td>
-                              <td className="py-3 px-3 uppercase font-semibold">
-                                {app.paymentMethod} · {app.paymentStatus}
-                              </td>
-                              <td className="py-3 px-3 font-bold text-[#087A48] uppercase">
-                                {app.selectionStatus.replace(/_/g, ' ')}
-                              </td>
-                              <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setWaContactTarget({
-                                      recipientName: app.parentName || app.fullName,
-                                      recipientRoleLabel: 'Calon Wali / Siswa SPMB',
-                                      phone: app.whatsapp,
-                                      studentName: app.fullName,
-                                      defaultTemplateId: 'spmb_info',
-                                    })
-                                  }
-                                  aria-label={`Chat WhatsApp ${app.fullName}`}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#16A34A] text-white font-bold hover:bg-[#15803D] cursor-pointer"
-                                >
-                                  <WhatsAppIcon className="w-3 h-3 text-white" />
-                                  <span>Chat WA</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await updateSpmbStatus(
-                                      app.id,
-                                      'lunas',
-                                      'lulus_seleksi'
-                                    );
-                                    showToast(
-                                      `Pendaftar ${app.fullName} diverifikasi LUNAS & LULUS SELEKSI (Notifikasi WA dikirim).`
-                                    );
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-md bg-[#087A48] text-white font-bold hover:bg-[#064D32] cursor-pointer"
-                                >
-                                  Verifikasi &amp; Luluskan
-                                </button>
-                                {!app.convertedToStudent ? (
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      await convertApplicantToStudent(app.id, 'VII-A');
-                                      showToast(
-                                        `${app.fullName} berhasil dikonversi ke Database Siswa Aktif (Kelas VII-A).`
-                                      );
-                                    }}
-                                    className="px-2.5 py-1.5 rounded-md bg-[#C8A44D] text-[#102B3F] font-bold hover:bg-[#b8933e] cursor-pointer"
-                                  >
-                                    Konversi Siswa Aktif
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] font-bold text-slate-500">
-                                    Sudah Siswa Aktif
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                  <SpmbAdminPanel
+                    spmbList={spmbList}
+                    waves={cms.spmbConfig.waves.map((w) => ({ id: w.id, title: w.name }))}
+                    schoolName={cms.schoolIdentity.schoolName}
+                    schoolAddress={cms.schoolIdentity.fullAddress}
+                    printedByName={loggedInAccount?.fullName || currentRoleInfo.label}
+                    onUpdateStatus={updateSpmbStatus}
+                    onConvertToStudent={convertApplicantToStudent}
+                    onOpenWhatsapp={(target) => setWaContactTarget(target)}
+                    onToast={showToast}
+                  />
                 )}
 
               {/* MODULE 4: SISTEM AKADEMIK (SIAKAD) */}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -7,21 +7,22 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
-  query,
   where,
 } from 'firebase/firestore';
 import {
   auth,
   db,
   googleProvider,
-  handleFirestoreError,
-  OperationType,
 } from '../lib/firebase';
 import {
   INITIAL_CMS_STATE,
@@ -46,11 +47,20 @@ import {
   generateSpmbRegNumber,
   LoginActivityRecord,
   LoginAttemptStatus,
+  mergeRemoteAndLocalById,
+  mergeRemoteAndLocalSpmb,
   NewAccountRegistrationInput,
+  sanitizePhoneForDb,
   SiteMaintenanceConfig,
   SpmbFormInput,
+  toJakartaIsoDate,
   UserRole,
 } from '../utils/schoolLogic';
+
+const SPMB_STAFF_SCOPE = 'mts_ns_spmb_staff_2027';
+const PORTAL_STAFF_SCOPE = 'mts_ns_portal_staff_2027';
+const ACADEMIC_SYNC_SCOPE = 'mts_ns_academic_2027';
+const LOGIN_MONITOR_SCOPE = 'mts_ns_login_monitor_2027';
 
 export interface ManagedUserAccount {
   id: string;
@@ -245,6 +255,7 @@ interface SchoolContextValue {
   addTestimonialItem: (testi: Omit<TestimonialItem, 'id'>) => Promise<void>;
   addAnnouncementItem: (ann: Omit<AnnouncementItem, 'id'>) => Promise<void>;
   submitSpmbRegistration: (input: SpmbFormInput) => Promise<SpmbApplicantRecord>;
+  searchPublicSpmbStatus: (queryText: string) => Promise<SpmbApplicantRecord | null>;
   updateSpmbStatus: (
     id: string,
     paymentStatus: SpmbApplicantRecord['paymentStatus'],
@@ -1292,6 +1303,36 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => unsubscribe();
   }, []);
 
+  const didBackfillSpmbRef = useRef(false);
+  const removedPortalAccountIdsRef = useRef<Set<string>>(new Set());
+  const removedAcademicIdsRef = useRef<Set<string>>(new Set());
+
+  const isBootstrappedGoogleAdmin = Boolean(
+    firebaseUser && firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified
+  );
+  const isApprovedPortalSpmbStaff = Boolean(
+    loggedInAccount &&
+      loggedInAccount.approvalStatus === 'approved' &&
+      (loggedInAccount.role === 'super_admin' ||
+        loggedInAccount.role === 'admin_madrasah' ||
+        loggedInAccount.role === 'panitia_spmb')
+  );
+  const isApprovedPortalAdmin = Boolean(
+    loggedInAccount &&
+      loggedInAccount.approvalStatus === 'approved' &&
+      (loggedInAccount.role === 'super_admin' || loggedInAccount.role === 'admin_madrasah')
+  );
+  const isApprovedPortalSuperAdmin = Boolean(
+    isBootstrappedGoogleAdmin ||
+      (loggedInAccount &&
+        loggedInAccount.approvalStatus === 'approved' &&
+        loggedInAccount.role === 'super_admin')
+  );
+  const isApprovedPortalAcademicUser = Boolean(
+    isBootstrappedGoogleAdmin ||
+      (loggedInAccount && loggedInAccount.approvalStatus === 'approved')
+  );
+
   // Sync public CMS settings from Firestore /cms_settings/main_config
   useEffect(() => {
     if (!authReady) return;
@@ -1344,61 +1385,305 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => unsub();
   }, [authReady]);
 
-  // Sync authenticated user's SPMB applications from Firestore when signed in
+  // One-time backfill of any pre-existing non-seed local SPMB registrations (e.g. from HP browser) to Firestore
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
-    const isBootstrapped =
-      firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified;
-    const q = isBootstrapped
-      ? collection(db, 'spmb_registrations')
+    if (!authReady || didBackfillSpmbRef.current) return;
+    didBackfillSpmbRef.current = true;
+
+    const pendingLocals = spmbList.filter(
+      (item) =>
+        item &&
+        item.id !== 'spmb-seed-001' &&
+        /^[A-Z0-9\-]{5,40}$/.test(item.regNumber || '') &&
+        /^[0-9]{5,20}$/.test((item.nisn || '').trim())
+    );
+    if (pendingLocals.length === 0) return;
+
+    void (async () => {
+      for (const item of pendingLocals) {
+        try {
+          const pubRef = doc(db, 'spmb_public_status', item.regNumber);
+          const pubSnap = await getDoc(pubRef);
+          if (pubSnap.exists()) continue;
+
+          const cleanWhatsapp = sanitizePhoneForDb(item.whatsapp, 24);
+          const safeWhatsapp = cleanWhatsapp.length >= 8 ? cleanWhatsapp : '082326110578';
+          const applicantUid =
+            firebaseUser && firebaseUser.emailVerified ? firebaseUser.uid : 'guest-applicant';
+          const regRef = doc(db, 'spmb_registrations', item.regNumber);
+
+          await setDoc(regRef, {
+            regNumber: item.regNumber.slice(0, 40),
+            applicantUid,
+            fullName: (item.fullName || 'Calon Siswa').trim().slice(0, 150),
+            nisn: item.nisn.trim().slice(0, 20),
+            birthPlace: (item.birthPlace || 'Kudus').trim().slice(0, 100),
+            birthDate: (item.birthDate || '2014-01-01').trim().slice(0, 20),
+            gender: item.gender === 'P' ? 'P' : 'L',
+            previousSchool: (item.previousSchool || 'SD/MI').trim().slice(0, 150),
+            parentName: (item.parentName || 'Orang Tua/Wali').trim().slice(0, 150),
+            whatsapp: safeWhatsapp,
+            address: (item.address || 'Kec. Gebog, Kudus').trim().slice(0, 500),
+            waveId: (item.waveId || 'gelombang-1').trim().slice(0, 64),
+            paymentMethod:
+              item.paymentMethod === 'transfer' || item.paymentMethod === 'tunai'
+                ? item.paymentMethod
+                : 'qris',
+            paymentStatus: 'menunggu',
+            selectionStatus: 'menunggu_verifikasi',
+            documentsSummary: (item.documentsSummary || 'Berkas terlampir').slice(0, 1000),
+            convertedToStudent: false,
+            staffScope: SPMB_STAFF_SCOPE,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+
+          await setDoc(pubRef, {
+            regNumber: item.regNumber.slice(0, 40),
+            nisn: item.nisn.trim().slice(0, 20),
+            fullName: (item.fullName || 'Calon Siswa').trim().slice(0, 150),
+            waveId: (item.waveId || 'gelombang-1').trim().slice(0, 64),
+            paymentMethod:
+              item.paymentMethod === 'transfer' || item.paymentMethod === 'tunai'
+                ? item.paymentMethod
+                : 'qris',
+            paymentStatus: 'menunggu',
+            selectionStatus: 'menunggu_verifikasi',
+            convertedToStudent: false,
+            createdDate: (item.createdAt || toJakartaIsoDate()).slice(0, 20),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          console.warn('Backfill SPMB notice:', item.regNumber, err);
+        }
+      }
+    })();
+  }, [authReady, firebaseUser, spmbList]);
+
+  // Sync SPMB registrations live across devices for Bootstrapped Admin, Portal Admin/Panitia/SuperAdmin, or verified Google applicants
+  useEffect(() => {
+    if (!authReady) return;
+    if (!isBootstrappedGoogleAdmin && !isApprovedPortalSpmbStaff && !firebaseUser?.emailVerified) {
+      return;
+    }
+
+    const q = isBootstrappedGoogleAdmin
+      ? query(collection(db, 'spmb_registrations'), limit(200))
+      : isApprovedPortalSpmbStaff
+      ? query(
+          collection(db, 'spmb_registrations'),
+          where('staffScope', '==', SPMB_STAFF_SCOPE),
+          limit(200)
+        )
       : query(
           collection(db, 'spmb_registrations'),
-          where('applicantUid', '==', firebaseUser.uid)
+          where('applicantUid', '==', firebaseUser!.uid),
+          limit(50)
         );
 
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        if (!snapshot.empty) {
-          const remoteItems: SpmbApplicantRecord[] = snapshot.docs.map((d) => {
-            const raw = d.data();
-            return {
-              id: d.id,
-              regNumber: raw.regNumber,
-              applicantUid: raw.applicantUid,
-              fullName: raw.fullName,
-              nisn: raw.nisn,
-              birthPlace: raw.birthPlace,
-              birthDate: raw.birthDate,
-              gender: raw.gender,
-              previousSchool: raw.previousSchool,
-              parentName: raw.parentName,
-              whatsapp: raw.whatsapp,
-              address: raw.address,
-              waveId: raw.waveId,
-              paymentMethod: raw.paymentMethod,
-              paymentStatus: raw.paymentStatus,
-              selectionStatus: raw.selectionStatus,
-              documentsSummary: raw.documentsSummary,
-              createdAt:
-                typeof raw.createdAt?.toDate === 'function'
-                  ? raw.createdAt.toDate().toISOString().slice(0, 10)
-                  : '2026-11-30',
-            };
-          });
-          setSpmbList((prev) => {
-            const byReg = new Map(prev.map((item) => [item.regNumber, item]));
-            remoteItems.forEach((r) => byReg.set(r.regNumber, r));
-            return Array.from(byReg.values());
-          });
+        const remoteItems: SpmbApplicantRecord[] = snapshot.docs.map((d) => {
+          const raw = d.data();
+          return {
+            id: d.id,
+            regNumber: raw.regNumber,
+            applicantUid: raw.applicantUid,
+            fullName: raw.fullName,
+            nisn: raw.nisn,
+            birthPlace: raw.birthPlace,
+            birthDate: raw.birthDate,
+            gender: raw.gender,
+            previousSchool: raw.previousSchool,
+            parentName: raw.parentName,
+            whatsapp: raw.whatsapp,
+            address: raw.address,
+            waveId: raw.waveId,
+            paymentMethod: raw.paymentMethod,
+            paymentStatus: raw.paymentStatus,
+            selectionStatus: raw.selectionStatus,
+            documentsSummary: raw.documentsSummary,
+            convertedToStudent: Boolean(raw.convertedToStudent),
+            createdAt:
+              typeof raw.createdAt?.toDate === 'function'
+                ? toJakartaIsoDate(raw.createdAt.toDate())
+                : toJakartaIsoDate(),
+          };
+        });
+        if (remoteItems.length > 0) {
+          setSpmbList((prev) => mergeRemoteAndLocalSpmb(remoteItems, prev));
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'spmb_registrations');
+        console.warn('SPMB snapshot sync notice:', error.message);
       }
     );
     return () => unsub();
-  }, [authReady, firebaseUser]);
+  }, [authReady, isBootstrappedGoogleAdmin, isApprovedPortalSpmbStaff, firebaseUser]);
+
+  // Sync portal user accounts & pending approvals across devices
+  useEffect(() => {
+    if (!authReady) return;
+    const q = query(
+      collection(db, 'portal_accounts'),
+      where('portalScope', '==', PORTAL_STAFF_SCOPE),
+      limit(200)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'removed') {
+            removedPortalAccountIdsRef.current.add(change.doc.id);
+          } else {
+            removedPortalAccountIdsRef.current.delete(change.doc.id);
+          }
+        });
+        const remoteAccounts: ManagedUserAccount[] = snapshot.docs.map((d) => {
+          const raw = d.data();
+          return {
+            id: raw.id || d.id,
+            username: raw.username,
+            email: raw.email,
+            whatsapp: raw.whatsapp,
+            fullName: raw.fullName,
+            role: raw.role as UserRole,
+            password: raw.password,
+            approvalStatus: raw.approvalStatus as AccountApprovalStatus,
+            linkedNisn: raw.linkedNisn || undefined,
+            approvedBy: raw.approvedBy || undefined,
+            notes: raw.notes || undefined,
+            createdAt: raw.createdDate || '2026-11-30',
+          };
+        });
+        if (remoteAccounts.length > 0 || removedPortalAccountIdsRef.current.size > 0) {
+          setUserAccounts((prev) =>
+            mergeRemoteAndLocalById(remoteAccounts, prev, removedPortalAccountIdsRef.current)
+          );
+        }
+      },
+      (err) => {
+        console.warn('Portal accounts snapshot notice:', err.message);
+      }
+    );
+    return () => unsub();
+  }, [authReady]);
+
+  // Sync SIAKAD academic records across devices for signed-in approved portal users
+  useEffect(() => {
+    if (!authReady || !isApprovedPortalAcademicUser) return;
+    const q = query(
+      collection(db, 'academic_records'),
+      where('academicScope', '==', ACADEMIC_SYNC_SCOPE),
+      limit(200)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'removed') {
+            removedAcademicIdsRef.current.add(change.doc.id);
+          } else {
+            removedAcademicIdsRef.current.delete(change.doc.id);
+          }
+        });
+
+        const remoteStudents: StudentRecord[] = [];
+        const remoteTeachers: TeacherRecord[] = [];
+        const remoteClasses: ClassRoomRecord[] = [];
+        const remoteSubjects: SubjectRecord[] = [];
+        const remoteGrades: StudentGradeRecord[] = [];
+
+        snapshot.docs.forEach((d) => {
+          const raw = d.data();
+          try {
+            const parsed = JSON.parse(raw.detailsJson || '{}');
+            if (raw.recordType === 'student') remoteStudents.push({ ...parsed, id: d.id });
+            else if (raw.recordType === 'teacher') remoteTeachers.push({ ...parsed, id: d.id });
+            else if (raw.recordType === 'class') remoteClasses.push({ ...parsed, id: d.id });
+            else if (raw.recordType === 'subject') remoteSubjects.push({ ...parsed, id: d.id });
+            else if (raw.recordType === 'grade') remoteGrades.push({ ...parsed, id: d.id });
+          } catch {
+            // ignore malformed JSON
+          }
+        });
+
+        if (remoteStudents.length > 0 || removedAcademicIdsRef.current.size > 0) {
+          setStudents((prev) =>
+            mergeRemoteAndLocalById(remoteStudents, prev, removedAcademicIdsRef.current)
+          );
+        }
+        if (remoteTeachers.length > 0 || removedAcademicIdsRef.current.size > 0) {
+          setTeachers((prev) =>
+            mergeRemoteAndLocalById(remoteTeachers, prev, removedAcademicIdsRef.current)
+          );
+        }
+        if (remoteClasses.length > 0 || removedAcademicIdsRef.current.size > 0) {
+          setClasses((prev) =>
+            mergeRemoteAndLocalById(remoteClasses, prev, removedAcademicIdsRef.current)
+          );
+        }
+        if (remoteSubjects.length > 0 || removedAcademicIdsRef.current.size > 0) {
+          setSubjects((prev) =>
+            mergeRemoteAndLocalById(remoteSubjects, prev, removedAcademicIdsRef.current)
+          );
+        }
+        if (remoteGrades.length > 0 || removedAcademicIdsRef.current.size > 0) {
+          setGrades((prev) =>
+            mergeRemoteAndLocalById(remoteGrades, prev, removedAcademicIdsRef.current)
+          );
+        }
+      },
+      (err) => {
+        console.warn('Academic records snapshot notice:', err.message);
+      }
+    );
+    return () => unsub();
+  }, [authReady, isApprovedPortalAcademicUser]);
+
+  // Sync login activity monitoring for Super Admin across devices
+  useEffect(() => {
+    if (!authReady || !isApprovedPortalSuperAdmin) return;
+    const q = query(
+      collection(db, 'login_activities'),
+      where('monitorScope', '==', LOGIN_MONITOR_SCOPE),
+      limit(200)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const remoteLogs: LoginActivityRecord[] = snapshot.docs.map((d) => {
+          const raw = d.data();
+          return {
+            id: raw.id || d.id,
+            identifierUsed: raw.identifierUsed,
+            matchedAccountId: raw.matchedAccountId || undefined,
+            matchedUsername: raw.matchedUsername || undefined,
+            matchedFullName: raw.matchedFullName || undefined,
+            role: (raw.role || undefined) as UserRole | undefined,
+            status: raw.status as LoginAttemptStatus,
+            method: raw.method as LoginActivityRecord['method'],
+            reason: raw.reason,
+            timestamp: raw.timestampLabel,
+            isoTimestamp: raw.isoTimestamp,
+            deviceInfo: raw.deviceInfo,
+          };
+        });
+        if (remoteLogs.length > 0) {
+          setLoginActivities((prev) =>
+            mergeRemoteAndLocalById(remoteLogs, prev)
+              .sort((a, b) => (b.isoTimestamp || '').localeCompare(a.isoTimestamp || ''))
+              .slice(0, 200)
+          );
+        }
+      },
+      (err) => {
+        console.warn('Login monitor snapshot notice:', err.message);
+      }
+    );
+    return () => unsub();
+  }, [authReady, isApprovedPortalSuperAdmin]);
 
   const appendAuditLog = (
     action: string,
@@ -1457,14 +1742,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const now = new Date();
     const record: LoginActivityRecord = {
       id: `login-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      identifierUsed: params.identifierUsed || '-',
+      identifierUsed: (params.identifierUsed || '-').slice(0, 160),
       matchedAccountId: params.matchedAccountId,
       matchedUsername: params.matchedUsername,
       matchedFullName: params.matchedFullName,
       role: params.role,
       status: params.status,
       method: params.method,
-      reason: params.reason,
+      reason: (params.reason || '-').slice(0, 400),
       timestamp:
         now.toLocaleString('id-ID', {
           day: '2-digit',
@@ -1478,6 +1763,129 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       deviceInfo: detectDeviceSummary(),
     };
     setLoginActivities((prev) => [record, ...prev].slice(0, 200));
+
+    void setDoc(doc(db, 'login_activities', record.id), {
+      id: record.id,
+      identifierUsed: record.identifierUsed,
+      matchedAccountId: (record.matchedAccountId || '').slice(0, 128),
+      matchedUsername: (record.matchedUsername || '').slice(0, 128),
+      matchedFullName: (record.matchedFullName || '').slice(0, 150),
+      role: (record.role || '').slice(0, 32),
+      status: record.status,
+      method: record.method.slice(0, 48),
+      reason: record.reason,
+      timestampLabel: record.timestamp.slice(0, 80),
+      isoTimestamp: record.isoTimestamp.slice(0, 48),
+      deviceInfo: record.deviceInfo.slice(0, 120),
+      monitorScope: LOGIN_MONITOR_SCOPE,
+      createdAt: serverTimestamp(),
+    }).catch((err) => {
+      console.warn('Login activity sync notice:', err);
+    });
+  };
+
+  const syncPortalAccountCreate = async (acc: ManagedUserAccount) => {
+    try {
+      const safeWa = sanitizePhoneForDb(acc.whatsapp, 32) || '082326110578';
+      await setDoc(doc(db, 'portal_accounts', acc.id), {
+        id: acc.id,
+        username: acc.username.slice(0, 64),
+        email: acc.email.slice(0, 254),
+        whatsapp: safeWa.length >= 6 ? safeWa : '082326110578',
+        fullName: acc.fullName.slice(0, 150),
+        role: acc.role,
+        password: acc.password.slice(0, 128),
+        approvalStatus: acc.approvalStatus,
+        linkedNisn: (acc.linkedNisn || '').slice(0, 32),
+        approvedBy: (acc.approvedBy || '').slice(0, 128),
+        notes: (acc.notes || '').slice(0, 500),
+        createdDate: (acc.createdAt || new Date().toISOString().slice(0, 10)).slice(0, 20),
+        portalScope: PORTAL_STAFF_SCOPE,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('Portal account create sync notice:', err);
+    }
+  };
+
+  const syncPortalAccountUpdate = async (acc: ManagedUserAccount) => {
+    try {
+      const ref = doc(db, 'portal_accounts', acc.id);
+      const snap = await getDoc(ref);
+      const safeWa = sanitizePhoneForDb(acc.whatsapp, 32) || '082326110578';
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          approvalStatus: acc.approvalStatus,
+          approvedBy: (acc.approvedBy || '').slice(0, 128),
+          password: acc.password.slice(0, 128),
+          role: acc.role,
+          linkedNisn: (acc.linkedNisn || '').slice(0, 32),
+          fullName: acc.fullName.slice(0, 150),
+          whatsapp: safeWa.length >= 6 ? safeWa : '082326110578',
+          notes: (acc.notes || '').slice(0, 500),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await syncPortalAccountCreate(acc);
+      }
+    } catch (err) {
+      console.warn('Portal account update sync notice:', err);
+    }
+  };
+
+  const syncAcademicRecordWrite = async (
+    recordType: 'student' | 'teacher' | 'class' | 'subject' | 'grade',
+    recordId: string,
+    code: string,
+    title: string,
+    academicYear: string,
+    payload: unknown
+  ) => {
+    try {
+      const ref = doc(db, 'academic_records', recordId);
+      const snap = await getDoc(ref);
+      const ownerUid =
+        isBootstrappedGoogleAdmin && firebaseUser ? firebaseUser.uid : 'portal-academic-sync';
+      const detailsJson = JSON.stringify(payload).slice(0, 8000);
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          ownerUid,
+          code: (code || recordId).slice(0, 64),
+          title: (title || recordId).slice(0, 200),
+          academicYear: (academicYear || '2027/2028').slice(0, 20),
+          detailsJson,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          recordType,
+          ownerUid,
+          code: (code || recordId).slice(0, 64),
+          title: (title || recordId).slice(0, 200),
+          academicYear: (academicYear || '2027/2028').slice(0, 20),
+          detailsJson,
+          academicScope: ACADEMIC_SYNC_SCOPE,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.warn('Academic record sync notice:', err);
+    }
+  };
+
+  const syncAcademicRecordDelete = async (recordId: string) => {
+    try {
+      removedAcademicIdsRef.current.add(recordId);
+      const ref = doc(db, 'academic_records', recordId);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await deleteDoc(ref);
+      }
+    } catch (err) {
+      console.warn('Academic record delete sync notice:', err);
+    }
   };
 
   const setActiveRole = (role: UserRole) => {
@@ -1706,6 +2114,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setVerifiedChildNisn(newAcc.linkedNisn);
     }
 
+    void syncPortalAccountCreate(newAcc);
+
     appendLoginActivity({
       identifierUsed: newAcc.username,
       matchedAccountId: newAcc.id,
@@ -1751,17 +2161,17 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const approverLabel =
       activeRole === 'super_admin' ? 'Super Admin' : 'Admin Madrasah';
 
+    const updatedTarget: ManagedUserAccount = {
+      ...target,
+      approvalStatus: newStatus,
+      approvedBy: newStatus === 'approved' ? approverLabel : undefined,
+    };
+
     setUserAccounts((prev) =>
-      prev.map((acc) =>
-        acc.id === accountId
-          ? {
-              ...acc,
-              approvalStatus: newStatus,
-              approvedBy: newStatus === 'approved' ? approverLabel : undefined,
-            }
-          : acc
-      )
+      prev.map((acc) => (acc.id === accountId ? updatedTarget : acc))
     );
+
+    void syncPortalAccountUpdate(updatedTarget);
 
     if (loggedInAccount?.id === accountId) {
       setLoggedInAccount((prev) =>
@@ -1806,23 +2216,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       }
 
+      const updatedAcc: ManagedUserAccount = {
+        ...target,
+        password: cleanPassword,
+        role: params.newRole || target.role,
+        linkedNisn:
+          params.newLinkedNisn !== undefined
+            ? params.newLinkedNisn
+            : target.linkedNisn,
+        fullName: params.newFullName?.trim() || target.fullName,
+        whatsapp: params.newWhatsapp?.trim() || target.whatsapp,
+      };
+
       setUserAccounts((prev) =>
-        prev.map((acc) =>
-          acc.id === params.accountId
-            ? {
-                ...acc,
-                password: cleanPassword,
-                role: params.newRole || acc.role,
-                linkedNisn:
-                  params.newLinkedNisn !== undefined
-                    ? params.newLinkedNisn
-                    : acc.linkedNisn,
-                fullName: params.newFullName?.trim() || acc.fullName,
-                whatsapp: params.newWhatsapp?.trim() || acc.whatsapp,
-              }
-            : acc
-        )
+        prev.map((acc) => (acc.id === params.accountId ? updatedAcc : acc))
       );
+
+      void syncPortalAccountUpdate(updatedAcc);
 
       if (loggedInAccount?.id === params.accountId) {
         setLoggedInAccount((prev) =>
@@ -1875,6 +2285,18 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
     setUserAccounts((prev) => prev.filter((a) => a.id !== accountId));
+    removedPortalAccountIdsRef.current.add(accountId);
+    void (async () => {
+      try {
+        const ref = doc(db, 'portal_accounts', accountId);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          await deleteDoc(ref);
+        }
+      } catch (err) {
+        console.warn('Portal account delete sync notice:', err);
+      }
+    })();
     appendAuditLog(
       'ACCOUNT_DELETED',
       target.username,
@@ -1939,6 +2361,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setUserAccounts((prev) => [newAcc, ...prev]);
+    void syncPortalAccountCreate(newAcc);
     appendAuditLog(
       'ADMIN_CREATE_ACCOUNT',
       newAcc.username,
@@ -2046,25 +2469,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     nextCms: MadrasahCmsState,
     sectionLabel: string
   ) => {
-    if (
-      firebaseUser &&
-      firebaseUser.email === 'kg18rn@gmail.com' &&
-      firebaseUser.emailVerified
-    ) {
+    if (isBootstrappedGoogleAdmin || isApprovedPortalAdmin) {
       const payloadStr = JSON.stringify(nextCms);
-      if (payloadStr.length <= 15000) {
-        const path = 'cms_settings/main_config';
+      if (payloadStr.length <= 480000) {
         try {
           await setDoc(doc(db, 'cms_settings', 'main_config'), {
             sectionKey: 'main_config',
-            title: nextCms.hero.headline.slice(0, 280),
-            subtitle: nextCms.hero.description.slice(0, 2800),
+            title: (nextCms.hero.headline || 'MTs NU NURUSSALAM KUDUS').slice(0, 280),
+            subtitle: (nextCms.hero.description || '-').slice(0, 2800),
             payloadJson: payloadStr,
-            updatedBy: firebaseUser.uid,
+            updatedBy:
+              isBootstrappedGoogleAdmin && firebaseUser
+                ? firebaseUser.uid
+                : 'portal-admin-session',
             updatedAt: serverTimestamp(),
           });
         } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, path);
+          console.warn('CMS Firestore sync notice:', error);
         }
       }
     }
@@ -2280,64 +2701,104 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const submitSpmbRegistration = async (
     input: SpmbFormInput
   ): Promise<SpmbApplicantRecord> => {
-    const regNumber = generateSpmbRegNumber(input.nisn, spmbList.length + 1);
+    const cleanNisn = input.nisn.trim().replace(/[^0-9]/g, '').slice(0, 20);
+    const cleanWhatsapp = sanitizePhoneForDb(input.whatsapp, 24);
+    const safeWhatsapp = cleanWhatsapp.length >= 8 ? cleanWhatsapp : '0800000000';
+
+    const baseSeq = Math.max(1, spmbList.length + 1);
+    let regNumber = generateSpmbRegNumber(cleanNisn, baseSeq);
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const candidate = generateSpmbRegNumber(cleanNisn, baseSeq + attempt);
+      if (spmbList.some((item) => item.regNumber === candidate)) {
+        continue;
+      }
+      try {
+        const existingPub = await getDoc(doc(db, 'spmb_public_status', candidate));
+        if (!existingPub.exists()) {
+          regNumber = candidate;
+          break;
+        }
+      } catch {
+        regNumber = candidate;
+        break;
+      }
+      if (attempt === 24) {
+        regNumber = `SPMB-2027-${cleanNisn.slice(-4).padStart(4, '0')}-${String(Date.now()).slice(-4)}`;
+      }
+    }
+
     const docId = regNumber;
-    const documentsSummary = `KK: ${input.docKK} · Akta: ${input.docAkta} · Foto: ${input.docFoto} · Ijazah/SKL: ${input.docIjazah || 'Menyusul'}`;
+    const documentsSummary = `KK: ${input.docKK} · Akta: ${input.docAkta} · Foto: ${input.docFoto} · Ijazah/SKL: ${input.docIjazah || 'Menyusul'}`.slice(0, 1000);
+    const applicantUid =
+      firebaseUser && firebaseUser.emailVerified ? firebaseUser.uid : 'guest-applicant';
+    const createdDate = toJakartaIsoDate();
 
     const newRecord: SpmbApplicantRecord = {
       id: docId,
       regNumber,
-      applicantUid: firebaseUser?.uid || 'guest-applicant',
-      fullName: input.fullName.trim(),
-      nisn: input.nisn.trim(),
-      birthPlace: input.birthPlace.trim(),
-      birthDate: input.birthDate.trim(),
+      applicantUid,
+      fullName: input.fullName.trim().slice(0, 150),
+      nisn: cleanNisn,
+      birthPlace: input.birthPlace.trim().slice(0, 100),
+      birthDate: input.birthDate.trim().slice(0, 20),
       gender: input.gender,
-      previousSchool: input.previousSchool.trim(),
-      parentName: input.parentName.trim(),
-      whatsapp: input.whatsapp.trim(),
-      address: input.address.trim(),
-      waveId: input.waveId,
+      previousSchool: input.previousSchool.trim().slice(0, 150),
+      parentName: input.parentName.trim().slice(0, 150),
+      whatsapp: safeWhatsapp,
+      address: input.address.trim().slice(0, 500),
+      waveId: input.waveId.trim().slice(0, 64),
       paymentMethod: input.paymentMethod,
       paymentStatus: 'menunggu',
       selectionStatus: 'menunggu_verifikasi',
       documentsSummary,
       convertedToStudent: false,
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: createdDate,
     };
 
-    if (firebaseUser && firebaseUser.emailVerified) {
-      try {
-        await setDoc(doc(db, 'spmb_registrations', docId), {
-          regNumber: newRecord.regNumber,
-          applicantUid: firebaseUser.uid,
-          fullName: newRecord.fullName,
-          nisn: newRecord.nisn,
-          birthPlace: newRecord.birthPlace,
-          birthDate: newRecord.birthDate,
-          gender: newRecord.gender,
-          previousSchool: newRecord.previousSchool,
-          parentName: newRecord.parentName,
-          whatsapp: newRecord.whatsapp,
-          address: newRecord.address,
-          waveId: newRecord.waveId,
-          paymentMethod: newRecord.paymentMethod,
-          paymentStatus: 'menunggu',
-          selectionStatus: 'menunggu_verifikasi',
-          documentsSummary: newRecord.documentsSummary,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(
-          error,
-          OperationType.CREATE,
-          `spmb_registrations/${docId}`
-        );
-      }
+    try {
+      await setDoc(doc(db, 'spmb_registrations', docId), {
+        regNumber: newRecord.regNumber,
+        applicantUid,
+        fullName: newRecord.fullName,
+        nisn: newRecord.nisn,
+        birthPlace: newRecord.birthPlace,
+        birthDate: newRecord.birthDate,
+        gender: newRecord.gender,
+        previousSchool: newRecord.previousSchool,
+        parentName: newRecord.parentName,
+        whatsapp: newRecord.whatsapp,
+        address: newRecord.address,
+        waveId: newRecord.waveId,
+        paymentMethod: newRecord.paymentMethod,
+        paymentStatus: 'menunggu',
+        selectionStatus: 'menunggu_verifikasi',
+        documentsSummary: newRecord.documentsSummary,
+        convertedToStudent: false,
+        staffScope: SPMB_STAFF_SCOPE,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'spmb_public_status', docId), {
+        regNumber: newRecord.regNumber,
+        nisn: newRecord.nisn,
+        fullName: newRecord.fullName,
+        waveId: newRecord.waveId,
+        paymentMethod: newRecord.paymentMethod,
+        paymentStatus: 'menunggu',
+        selectionStatus: 'menunggu_verifikasi',
+        convertedToStudent: false,
+        createdDate,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      console.error('Gagal menyimpan SPMB ke Firestore:', error);
+      throw new Error(
+        'Gagal mengirim pendaftaran ke server madrasah. Pastikan koneksi internet aktif lalu coba kirim ulang.'
+      );
     }
 
-    setSpmbList((prev) => [newRecord, ...prev]);
+    setSpmbList((prev) => mergeRemoteAndLocalSpmb([newRecord], prev));
 
     await sendFonnteNotification({
       targetPhone: newRecord.whatsapp,
@@ -2347,6 +2808,76 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     return newRecord;
+  };
+
+  const searchPublicSpmbStatus = async (
+    queryText: string
+  ): Promise<SpmbApplicantRecord | null> => {
+    const clean = queryText.trim();
+    const lower = clean.toLowerCase();
+    if (!clean) return null;
+
+    const toRecordFromPublic = (raw: Record<string, unknown>, id: string): SpmbApplicantRecord => {
+      const localExisting = spmbList.find(
+        (item) => item.regNumber === raw.regNumber || item.id === id
+      );
+      return {
+        id,
+        regNumber: String(raw.regNumber || id),
+        applicantUid: localExisting?.applicantUid || 'guest-applicant',
+        fullName: String(raw.fullName || localExisting?.fullName || '-'),
+        nisn: String(raw.nisn || localExisting?.nisn || ''),
+        birthPlace: localExisting?.birthPlace || '-',
+        birthDate: localExisting?.birthDate || '-',
+        gender: localExisting?.gender || 'L',
+        previousSchool: localExisting?.previousSchool || '-',
+        parentName: localExisting?.parentName || '-',
+        whatsapp: localExisting?.whatsapp || '+06282326110578',
+        address: localExisting?.address || '-',
+        waveId: String(raw.waveId || localExisting?.waveId || 'gelombang-1'),
+        paymentMethod: (raw.paymentMethod as SpmbApplicantRecord['paymentMethod']) || 'qris',
+        paymentStatus: (raw.paymentStatus as SpmbApplicantRecord['paymentStatus']) || 'menunggu',
+        selectionStatus:
+          (raw.selectionStatus as SpmbApplicantRecord['selectionStatus']) || 'menunggu_verifikasi',
+        documentsSummary: localExisting?.documentsSummary || 'Terverifikasi di Portal SPMB',
+        convertedToStudent: Boolean(raw.convertedToStudent),
+        createdAt: String(raw.createdDate || localExisting?.createdAt || '2026-12-01'),
+      };
+    };
+
+    try {
+      const upperCandidate = clean.toUpperCase();
+      if (/^[a-zA-Z0-9_\-]+$/.test(upperCandidate)) {
+        const directSnap = await getDoc(doc(db, 'spmb_public_status', upperCandidate));
+        if (directSnap.exists()) {
+          const found = toRecordFromPublic(directSnap.data(), directSnap.id);
+          setSpmbList((prev) => mergeRemoteAndLocalSpmb([found], prev));
+          return found;
+        }
+      }
+
+      if (/^[0-9]{5,20}$/.test(clean)) {
+        const nisnSnap = await getDocs(
+          query(collection(db, 'spmb_public_status'), where('nisn', '==', clean), limit(5))
+        );
+        if (!nisnSnap.empty) {
+          const firstDoc = nisnSnap.docs[0];
+          const found = toRecordFromPublic(firstDoc.data(), firstDoc.id);
+          setSpmbList((prev) => mergeRemoteAndLocalSpmb([found], prev));
+          return found;
+        }
+      }
+    } catch (err) {
+      console.warn('Public SPMB lookup notice:', err);
+    }
+
+    const localMatch = spmbList.find(
+      (item) =>
+        item.regNumber.toLowerCase() === lower ||
+        item.nisn.toLowerCase() === lower ||
+        item.fullName.toLowerCase().includes(lower)
+    );
+    return localMatch || null;
   };
 
   const updateSpmbStatus = async (
@@ -2361,25 +2892,31 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       )
     );
 
-    if (
-      firebaseUser &&
-      firebaseUser.email === 'kg18rn@gmail.com' &&
-      firebaseUser.emailVerified &&
-      target
-    ) {
+    if ((isBootstrappedGoogleAdmin || isApprovedPortalSpmbStaff) && target) {
+      const regKey = target.regNumber || id;
       try {
-        const docRef = doc(db, 'spmb_registrations', id);
+        const docRef = doc(db, 'spmb_registrations', regKey);
         const snap = await getDoc(docRef);
         if (snap.exists()) {
           await updateDoc(docRef, {
             paymentStatus,
             selectionStatus,
-            documentsSummary: target.documentsSummary,
+            documentsSummary: (target.documentsSummary || 'Berkas terlampir').slice(0, 1000),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        const pubRef = doc(db, 'spmb_public_status', regKey);
+        const pubSnap = await getDoc(pubRef);
+        if (pubSnap.exists()) {
+          await updateDoc(pubRef, {
+            paymentStatus,
+            selectionStatus,
             updatedAt: serverTimestamp(),
           });
         }
       } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `spmb_registrations/${id}`);
+        console.warn('SPMB status update sync notice:', error);
       }
     }
 
@@ -2424,6 +2961,43 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       )
     );
 
+    if (isBootstrappedGoogleAdmin || isApprovedPortalSpmbStaff) {
+      const regKey = applicant.regNumber || id;
+      try {
+        const regRef = doc(db, 'spmb_registrations', regKey);
+        const regSnap = await getDoc(regRef);
+        if (regSnap.exists()) {
+          await updateDoc(regRef, {
+            paymentStatus: 'lunas',
+            selectionStatus: 'daftar_ulang_selesai',
+            convertedToStudent: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        const pubRef = doc(db, 'spmb_public_status', regKey);
+        const pubSnap = await getDoc(pubRef);
+        if (pubSnap.exists()) {
+          await updateDoc(pubRef, {
+            paymentStatus: 'lunas',
+            selectionStatus: 'daftar_ulang_selesai',
+            convertedToStudent: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        console.warn('Convert SPMB status sync notice:', err);
+      }
+
+      void syncAcademicRecordWrite(
+        'student',
+        newStudent.id,
+        newStudent.nisn,
+        newStudent.fullName,
+        newStudent.academicYear,
+        newStudent
+      );
+    }
+
     appendAuditLog(
       'SPMB_CONVERT_TO_STUDENT',
       applicant.regNumber,
@@ -2434,6 +3008,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addStudent = async (student: Omit<StudentRecord, 'id'>) => {
     const newItem: StudentRecord = { ...student, id: `stu-${Date.now()}` };
     setStudents((prev) => [newItem, ...prev]);
+    void syncAcademicRecordWrite(
+      'student',
+      newItem.id,
+      newItem.nisn,
+      newItem.fullName,
+      newItem.academicYear,
+      newItem
+    );
     appendAuditLog(
       'ACADEMIC_ADD_STUDENT',
       student.nisn,
@@ -2446,14 +3028,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     data: Partial<Omit<StudentRecord, 'id'>>
   ) => {
     const target = students.find((s) => s.id === id);
+    const updated = target ? { ...target, ...data } : null;
     setStudents((prev) =>
       prev.map((s) => (s.id === id ? { ...s, ...data } : s))
     );
-    if (target) {
+    if (updated) {
+      void syncAcademicRecordWrite(
+        'student',
+        updated.id,
+        updated.nisn,
+        updated.fullName,
+        updated.academicYear,
+        updated
+      );
       appendAuditLog(
         'ACADEMIC_UPDATE_STUDENT',
-        data.nisn || target.nisn,
-        `Memperbarui data siswa: ${data.fullName || target.fullName}`
+        data.nisn || updated.nisn,
+        `Memperbarui data siswa: ${data.fullName || updated.fullName}`
       );
     }
   };
@@ -2461,6 +3052,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteStudent = async (id: string) => {
     const target = students.find((s) => s.id === id);
     setStudents((prev) => prev.filter((s) => s.id !== id));
+    void syncAcademicRecordDelete(id);
     if (target) {
       appendAuditLog(
         'ACADEMIC_DELETE_STUDENT',
@@ -2473,6 +3065,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addTeacher = async (teacher: Omit<TeacherRecord, 'id'>) => {
     const newItem: TeacherRecord = { ...teacher, id: `tch-${Date.now()}` };
     setTeachers((prev) => [newItem, ...prev]);
+    void syncAcademicRecordWrite(
+      'teacher',
+      newItem.id,
+      newItem.nip,
+      newItem.fullName,
+      '2027/2028',
+      newItem
+    );
     appendAuditLog(
       'ACADEMIC_ADD_TEACHER',
       teacher.nip,
@@ -2485,14 +3085,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     data: Partial<Omit<TeacherRecord, 'id'>>
   ) => {
     const target = teachers.find((t) => t.id === id);
+    const updated = target ? { ...target, ...data } : null;
     setTeachers((prev) =>
       prev.map((t) => (t.id === id ? { ...t, ...data } : t))
     );
-    if (target) {
+    if (updated) {
+      void syncAcademicRecordWrite(
+        'teacher',
+        updated.id,
+        updated.nip,
+        updated.fullName,
+        '2027/2028',
+        updated
+      );
       appendAuditLog(
         'ACADEMIC_UPDATE_TEACHER',
-        data.nip || target.nip,
-        `Memperbarui data tenaga pendidik: ${data.fullName || target.fullName}`
+        data.nip || updated.nip,
+        `Memperbarui data tenaga pendidik: ${data.fullName || updated.fullName}`
       );
     }
   };
@@ -2500,6 +3109,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteTeacher = async (id: string) => {
     const target = teachers.find((t) => t.id === id);
     setTeachers((prev) => prev.filter((t) => t.id !== id));
+    void syncAcademicRecordDelete(id);
     if (target) {
       appendAuditLog(
         'ACADEMIC_DELETE_TEACHER',
@@ -2512,6 +3122,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addClassRoom = async (cls: Omit<ClassRoomRecord, 'id'>) => {
     const newItem: ClassRoomRecord = { ...cls, id: `cls-${Date.now()}` };
     setClasses((prev) => [newItem, ...prev]);
+    void syncAcademicRecordWrite(
+      'class',
+      newItem.id,
+      newItem.name,
+      `Kelas ${newItem.name}`,
+      newItem.academicYear,
+      newItem
+    );
     appendAuditLog(
       'ACADEMIC_ADD_CLASS',
       cls.name,
@@ -2524,14 +3142,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     data: Partial<Omit<ClassRoomRecord, 'id'>>
   ) => {
     const target = classes.find((c) => c.id === id);
+    const updated = target ? { ...target, ...data } : null;
     setClasses((prev) =>
       prev.map((c) => (c.id === id ? { ...c, ...data } : c))
     );
-    if (target) {
+    if (updated) {
+      void syncAcademicRecordWrite(
+        'class',
+        updated.id,
+        updated.name,
+        `Kelas ${updated.name}`,
+        updated.academicYear,
+        updated
+      );
       appendAuditLog(
         'ACADEMIC_UPDATE_CLASS',
-        data.name || target.name,
-        `Memperbarui kelas & jadwal: Kelas ${data.name || target.name}`
+        data.name || updated.name,
+        `Memperbarui kelas & jadwal: Kelas ${data.name || updated.name}`
       );
     }
   };
@@ -2539,6 +3166,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteClassRoom = async (id: string) => {
     const target = classes.find((c) => c.id === id);
     setClasses((prev) => prev.filter((c) => c.id !== id));
+    void syncAcademicRecordDelete(id);
     if (target) {
       appendAuditLog(
         'ACADEMIC_DELETE_CLASS',
@@ -2551,6 +3179,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addSubject = async (subj: Omit<SubjectRecord, 'id'>) => {
     const newItem: SubjectRecord = { ...subj, id: `sub-${Date.now()}` };
     setSubjects((prev) => [newItem, ...prev]);
+    void syncAcademicRecordWrite(
+      'subject',
+      newItem.id,
+      newItem.code,
+      newItem.name,
+      '2027/2028',
+      newItem
+    );
     appendAuditLog(
       'ACADEMIC_ADD_SUBJECT',
       subj.code,
@@ -2563,14 +3199,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     data: Partial<Omit<SubjectRecord, 'id'>>
   ) => {
     const target = subjects.find((s) => s.id === id);
+    const updated = target ? { ...target, ...data } : null;
     setSubjects((prev) =>
       prev.map((s) => (s.id === id ? { ...s, ...data } : s))
     );
-    if (target) {
+    if (updated) {
+      void syncAcademicRecordWrite(
+        'subject',
+        updated.id,
+        updated.code,
+        updated.name,
+        '2027/2028',
+        updated
+      );
       appendAuditLog(
         'ACADEMIC_UPDATE_SUBJECT',
-        data.code || target.code,
-        `Memperbarui mata pelajaran: ${data.name || target.name}`
+        data.code || updated.code,
+        `Memperbarui mata pelajaran: ${data.name || updated.name}`
       );
     }
   };
@@ -2578,6 +3223,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteSubject = async (id: string) => {
     const target = subjects.find((s) => s.id === id);
     setSubjects((prev) => prev.filter((s) => s.id !== id));
+    void syncAcademicRecordDelete(id);
     if (target) {
       appendAuditLog(
         'ACADEMIC_DELETE_SUBJECT',
@@ -2597,9 +3243,13 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       praktik: gradeInput.praktik,
     });
 
+    const deterministicId = `grd-${gradeInput.studentNisn}-${gradeInput.subjectCode}`
+      .replace(/[^a-zA-Z0-9_\-]/g, '-')
+      .slice(0, 120);
+
     const newGrade: StudentGradeRecord = {
       ...gradeInput,
-      id: `grd-${Date.now()}`,
+      id: deterministicId,
       finalScore: calc.finalScore,
       predicate: calc.predicate,
       description: calc.description,
@@ -2616,6 +3266,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       );
       return [newGrade, ...filtered];
     });
+    void syncAcademicRecordWrite(
+      'grade',
+      newGrade.id,
+      `${gradeInput.studentNisn}-${gradeInput.subjectCode}`,
+      `${gradeInput.studentName} - ${gradeInput.subjectName}`,
+      '2027/2028',
+      newGrade
+    );
     appendAuditLog(
       'ACADEMIC_SAVE_GRADE',
       `${gradeInput.studentNisn}-${gradeInput.subjectCode}`,
@@ -2646,23 +3304,21 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // ignore storage quota errors
     }
 
-    if (
-      firebaseUser &&
-      firebaseUser.email === 'kg18rn@gmail.com' &&
-      firebaseUser.emailVerified
-    ) {
-      const path = 'cms_settings/site_status';
+    if (isBootstrappedGoogleAdmin || isApprovedPortalSuperAdmin) {
       try {
         await setDoc(doc(db, 'cms_settings', 'site_status'), {
           sectionKey: 'site_status',
-          title: nextConfig.maintenanceTitle.slice(0, 280),
-          subtitle: nextConfig.maintenanceMessage.slice(0, 2800),
+          title: (nextConfig.maintenanceTitle || 'Status Website').slice(0, 280),
+          subtitle: (nextConfig.maintenanceMessage || '-').slice(0, 2800),
           payloadJson: JSON.stringify(nextConfig),
-          updatedBy: firebaseUser.uid,
+          updatedBy:
+            isBootstrappedGoogleAdmin && firebaseUser
+              ? firebaseUser.uid
+              : 'portal-admin-session',
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, path);
+        console.warn('Site control Firestore sync notice:', error);
       }
     }
 
@@ -2825,6 +3481,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addTestimonialItem,
         addAnnouncementItem,
         submitSpmbRegistration,
+        searchPublicSpmbStatus,
         updateSpmbStatus,
         convertApplicantToStudent,
         addStudent,

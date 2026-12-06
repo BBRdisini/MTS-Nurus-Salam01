@@ -1045,4 +1045,399 @@ export function validateSuperAdminJsonImport(rawText: string): {
   }
 }
 
+/**
+ * Sanitizes phone / WhatsApp numbers to strictly match Firestore regex ^[0-9+\-]+$ (max 24 chars).
+ */
+export function sanitizePhoneForDb(rawPhone: string, maxLen = 24): string {
+  const cleaned = (rawPhone || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(/[^0-9+\-]/g, '')
+    .slice(0, maxLen);
+  return cleaned;
+}
+
+/**
+ * Merges Firestore SPMB records with local/seed records keyed by regNumber.
+ * Remote records supersede local records so Admin/Panitia status updates reflect immediately,
+ * while non-seed registrations always sort above the default seed record.
+ */
+export function mergeRemoteAndLocalSpmb<
+  T extends { id: string; regNumber: string; createdAt?: string }
+>(remoteItems: T[], localItems: T[]): T[] {
+  const byReg = new Map<string, T>();
+  for (const item of localItems) {
+    if (item && item.regNumber) {
+      byReg.set(item.regNumber, item);
+    }
+  }
+  for (const remote of remoteItems) {
+    if (remote && remote.regNumber) {
+      byReg.set(remote.regNumber, remote);
+    }
+  }
+
+  return Array.from(byReg.values()).sort((a, b) => {
+    const aIsSeed = a.id === 'spmb-seed-001';
+    const bIsSeed = b.id === 'spmb-seed-001';
+    if (aIsSeed !== bIsSeed) return aIsSeed ? 1 : -1;
+    const dateCmp = (b.createdAt || '').localeCompare(a.createdAt || '');
+    if (dateCmp !== 0) return dateCmp;
+    return b.regNumber.localeCompare(a.regNumber);
+  });
+}
+
+/**
+ * Merges remote Firestore records with local/seed items keyed by id, placing remote-added/updated
+ * items first while keeping seed items intact unless explicitly deleted remotely.
+ */
+export function mergeRemoteAndLocalById<T extends { id: string }>(
+  remoteItems: T[],
+  localItems: T[],
+  removedIds?: Iterable<string>
+): T[] {
+  const removed = new Set(removedIds || []);
+  const byId = new Map<string, T>();
+
+  for (const remote of remoteItems) {
+    if (remote && remote.id && !removed.has(remote.id)) {
+      byId.set(remote.id, remote);
+    }
+  }
+  for (const local of localItems) {
+    if (local && local.id && !removed.has(local.id) && !byId.has(local.id)) {
+      byId.set(local.id, local);
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+const INDONESIAN_DAYS = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+] as const;
+
+const INDONESIAN_MONTHS = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+] as const;
+
+/**
+ * Converts a Date (default now) into YYYY-MM-DD in Asia/Jakarta (WIB, UTC+7).
+ */
+export function toJakartaIsoDate(date: Date = new Date()): string {
+  const wibMs = date.getTime() + 7 * 60 * 60 * 1000;
+  return new Date(wibMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Formats an ISO date string (YYYY-MM-DD or timestamp ISO) into Indonesian Day & Date
+ * (e.g., "Senin, 30 November 2026") deterministically without browser timezone drift.
+ */
+export function formatIndonesianDayAndDate(rawDate: string | undefined | null): {
+  dayName: string;
+  dateFormatted: string;
+  shortDate: string;
+  fullLabel: string;
+  isoDate: string;
+} {
+  const clean = (rawDate || '').trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) {
+    return {
+      dayName: '-',
+      dateFormatted: '-',
+      shortDate: '-',
+      fullLabel: '-',
+      isoDate: '',
+    };
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    Number.isNaN(utcDate.getTime()) ||
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    return {
+      dayName: '-',
+      dateFormatted: '-',
+      shortDate: '-',
+      fullLabel: '-',
+      isoDate: '',
+    };
+  }
+
+  const dayName = INDONESIAN_DAYS[utcDate.getUTCDay()];
+  const monthName = INDONESIAN_MONTHS[month - 1];
+  const dd = String(day).padStart(2, '0');
+  const mm = String(month).padStart(2, '0');
+  const dateFormatted = `${dd} ${monthName} ${year}`;
+  const shortDate = `${dd}/${mm}/${year}`;
+  return {
+    dayName,
+    dateFormatted,
+    shortDate,
+    fullLabel: `${dayName}, ${dateFormatted}`,
+    isoDate: `${year}-${mm}-${dd}`,
+  };
+}
+
+export interface SpmbFilterCriteria {
+  query: string;
+  waveId: string;
+  selectionStatus: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  gender: string;
+  dateFrom: string;
+  dateTo: string;
+}
+
+export const DEFAULT_SPMB_FILTERS: SpmbFilterCriteria = {
+  query: '',
+  waveId: 'all',
+  selectionStatus: 'all',
+  paymentStatus: 'all',
+  paymentMethod: 'all',
+  gender: 'all',
+  dateFrom: '',
+  dateTo: '',
+};
+
+export interface SpmbFilterableRecord {
+  id: string;
+  regNumber: string;
+  fullName: string;
+  nisn: string;
+  gender: 'L' | 'P';
+  previousSchool: string;
+  parentName: string;
+  whatsapp: string;
+  address: string;
+  waveId: string;
+  paymentMethod: 'transfer' | 'qris' | 'tunai';
+  paymentStatus: 'menunggu' | 'lunas' | 'ditolak';
+  selectionStatus:
+    | 'menunggu_verifikasi'
+    | 'terverifikasi'
+    | 'lulus_seleksi'
+    | 'daftar_ulang_selesai'
+    | 'tidak_lulus';
+  convertedToStudent?: boolean;
+  createdAt: string;
+}
+
+export function filterSpmbApplicants<T extends SpmbFilterableRecord>(
+  items: T[],
+  filters: SpmbFilterCriteria
+): T[] {
+  const q = (filters.query || '').trim().toLowerCase();
+
+  return items.filter((item) => {
+    if (filters.waveId && filters.waveId !== 'all' && item.waveId !== filters.waveId) {
+      return false;
+    }
+    if (
+      filters.selectionStatus &&
+      filters.selectionStatus !== 'all' &&
+      item.selectionStatus !== filters.selectionStatus
+    ) {
+      return false;
+    }
+    if (
+      filters.paymentStatus &&
+      filters.paymentStatus !== 'all' &&
+      item.paymentStatus !== filters.paymentStatus
+    ) {
+      return false;
+    }
+    if (
+      filters.paymentMethod &&
+      filters.paymentMethod !== 'all' &&
+      item.paymentMethod !== filters.paymentMethod
+    ) {
+      return false;
+    }
+    if (filters.gender && filters.gender !== 'all' && item.gender !== filters.gender) {
+      return false;
+    }
+
+    const { isoDate, fullLabel } = formatIndonesianDayAndDate(item.createdAt);
+    if (filters.dateFrom && (!isoDate || isoDate < filters.dateFrom)) {
+      return false;
+    }
+    if (filters.dateTo && (!isoDate || isoDate > filters.dateTo)) {
+      return false;
+    }
+
+    if (q) {
+      const haystack = [
+        item.regNumber,
+        item.fullName,
+        item.nisn,
+        item.previousSchool,
+        item.parentName,
+        item.whatsapp,
+        item.address,
+        fullLabel,
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+export function summarizeSpmbApplicants(items: SpmbFilterableRecord[]): {
+  total: number;
+  menungguVerifikasi: number;
+  terverifikasi: number;
+  lulusSeleksi: number;
+  daftarUlangSelesai: number;
+  tidakLulus: number;
+  lunas: number;
+  menungguBayar: number;
+  lakiLaki: number;
+  perempuan: number;
+} {
+  let menungguVerifikasi = 0;
+  let terverifikasi = 0;
+  let lulusSeleksi = 0;
+  let daftarUlangSelesai = 0;
+  let tidakLulus = 0;
+  let lunas = 0;
+  let menungguBayar = 0;
+  let lakiLaki = 0;
+  let perempuan = 0;
+
+  for (const item of items) {
+    if (item.selectionStatus === 'menunggu_verifikasi') menungguVerifikasi += 1;
+    else if (item.selectionStatus === 'terverifikasi') terverifikasi += 1;
+    else if (item.selectionStatus === 'lulus_seleksi') lulusSeleksi += 1;
+    else if (item.selectionStatus === 'daftar_ulang_selesai') daftarUlangSelesai += 1;
+    else if (item.selectionStatus === 'tidak_lulus') tidakLulus += 1;
+
+    if (item.paymentStatus === 'lunas') lunas += 1;
+    else if (item.paymentStatus === 'menunggu') menungguBayar += 1;
+
+    if (item.gender === 'L') lakiLaki += 1;
+    else if (item.gender === 'P') perempuan += 1;
+  }
+
+  return {
+    total: items.length,
+    menungguVerifikasi,
+    terverifikasi,
+    lulusSeleksi,
+    daftarUlangSelesai,
+    tidakLulus,
+    lunas,
+    menungguBayar,
+    lakiLaki,
+    perempuan,
+  };
+}
+
+export function formatSpmbSelectionLabel(
+  status: SpmbFilterableRecord['selectionStatus']
+): string {
+  switch (status) {
+    case 'menunggu_verifikasi':
+      return 'Menunggu Verifikasi';
+    case 'terverifikasi':
+      return 'Terverifikasi';
+    case 'lulus_seleksi':
+      return 'Lulus Seleksi';
+    case 'daftar_ulang_selesai':
+      return 'Daftar Ulang Selesai';
+    case 'tidak_lulus':
+      return 'Tidak Lulus';
+    default:
+      return String(status).replace(/_/g, ' ');
+  }
+}
+
+export function formatSpmbPaymentStatusLabel(
+  status: SpmbFilterableRecord['paymentStatus']
+): string {
+  switch (status) {
+    case 'lunas':
+      return 'Lunas';
+    case 'menunggu':
+      return 'Menunggu';
+    case 'ditolak':
+      return 'Ditolak';
+    default:
+      return String(status);
+  }
+}
+
+export function describeActiveSpmbFilters(
+  filters: SpmbFilterCriteria,
+  waves: Array<{ id: string; title: string }> = []
+): string {
+  const parts: string[] = [];
+  if (filters.query.trim()) parts.push(`Pencarian: "${filters.query.trim()}"`);
+  if (filters.waveId !== 'all') {
+    const wave = waves.find((w) => w.id === filters.waveId);
+    parts.push(`Gelombang: ${wave ? wave.title : filters.waveId}`);
+  }
+  if (filters.selectionStatus !== 'all') {
+    parts.push(
+      `Status Seleksi: ${formatSpmbSelectionLabel(
+        filters.selectionStatus as SpmbFilterableRecord['selectionStatus']
+      )}`
+    );
+  }
+  if (filters.paymentStatus !== 'all') {
+    parts.push(
+      `Pembayaran: ${formatSpmbPaymentStatusLabel(
+        filters.paymentStatus as SpmbFilterableRecord['paymentStatus']
+      )}`
+    );
+  }
+  if (filters.paymentMethod !== 'all') {
+    parts.push(`Metode: ${filters.paymentMethod.toUpperCase()}`);
+  }
+  if (filters.gender !== 'all') {
+    parts.push(`JK: ${filters.gender === 'L' ? 'Laki-laki' : 'Perempuan'}`);
+  }
+  if (filters.dateFrom || filters.dateTo) {
+    const fromLabel = filters.dateFrom
+      ? formatIndonesianDayAndDate(filters.dateFrom).shortDate
+      : 'Awal';
+    const toLabel = filters.dateTo
+      ? formatIndonesianDayAndDate(filters.dateTo).shortDate
+      : 'Sekarang';
+    parts.push(`Tanggal Masuk: ${fromLabel} s.d. ${toLabel}`);
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : 'Semua Data Pendaftar (Tanpa Filter)';
+}
+
 

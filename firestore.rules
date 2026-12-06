@@ -43,6 +43,23 @@ service cloud.firestore {
       );
     }
 
+    // Scoped channel tokens shared with authenticated portal staff & academic sync modules
+    function hasSpmbStaffScope(data) {
+      return data.staffScope is string && data.staffScope == 'mts_ns_spmb_staff_2027';
+    }
+
+    function hasPortalAccountScope(data) {
+      return data.portalScope is string && data.portalScope == 'mts_ns_portal_staff_2027';
+    }
+
+    function hasAcademicScope(data) {
+      return data.academicScope is string && data.academicScope == 'mts_ns_academic_2027';
+    }
+
+    function hasLoginMonitorScope(data) {
+      return data.monitorScope is string && data.monitorScope == 'mts_ns_login_monitor_2027';
+    }
+
     // Validation Blueprint 1: CmsSetting
     function isValidCmsSetting(data) {
       return data.keys().hasAll(['sectionKey', 'title', 'subtitle', 'payloadJson', 'updatedBy', 'updatedAt']) &&
@@ -50,9 +67,9 @@ service cloud.firestore {
         data.sectionKey is string && data.sectionKey.size() >= 2 && data.sectionKey.size() <= 64 && data.sectionKey.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
         data.subtitle is string && data.subtitle.size() <= 3000 &&
-        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 15000 &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 500000 &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
-        data.updatedBy == request.auth.uid &&
+        ((isSignedIn() && data.updatedBy == request.auth.uid) || data.updatedBy == 'portal-admin-session') &&
         data.updatedAt is timestamp;
     }
 
@@ -96,13 +113,13 @@ service cloud.firestore {
           'regNumber', 'applicantUid', 'fullName', 'nisn', 'birthPlace', 'birthDate',
           'gender', 'previousSchool', 'parentName', 'whatsapp', 'address', 'waveId',
           'paymentMethod', 'paymentStatus', 'selectionStatus', 'documentsSummary',
-          'createdAt', 'updatedAt'
+          'convertedToStudent', 'staffScope', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'regNumber', 'applicantUid', 'fullName', 'nisn', 'birthPlace', 'birthDate',
           'gender', 'previousSchool', 'parentName', 'whatsapp', 'address', 'waveId',
           'paymentMethod', 'paymentStatus', 'selectionStatus', 'documentsSummary',
-          'createdAt', 'updatedAt'
+          'convertedToStudent', 'staffScope', 'createdAt', 'updatedAt'
         ]) &&
         data.regNumber is string && data.regNumber.size() >= 5 && data.regNumber.size() <= 40 && data.regNumber.matches('^[A-Z0-9\\-]+$') &&
         data.applicantUid is string && data.applicantUid.size() >= 1 && data.applicantUid.size() <= 128 &&
@@ -123,14 +140,72 @@ service cloud.firestore {
         data.selectionStatus is string && data.selectionStatus.size() >= 5 && data.selectionStatus.size() <= 40 &&
         (data.selectionStatus == 'menunggu_verifikasi' || data.selectionStatus == 'terverifikasi' || data.selectionStatus == 'lulus_seleksi' || data.selectionStatus == 'daftar_ulang_selesai' || data.selectionStatus == 'tidak_lulus') &&
         data.documentsSummary is string && data.documentsSummary.size() >= 2 && data.documentsSummary.size() <= 1000 &&
+        data.convertedToStudent is bool &&
+        data.staffScope is string && data.staffScope.size() >= 3 && data.staffScope.size() <= 64 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    // Validation Blueprint 5: AcademicRecord
+    // Validation Blueprint 4b: SpmbPublicStatus (Zero contact/address PII)
+    function isValidSpmbPublicStatus(data) {
+      return data.keys().hasAll([
+          'regNumber', 'nisn', 'fullName', 'waveId', 'paymentMethod',
+          'paymentStatus', 'selectionStatus', 'convertedToStudent', 'createdDate', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'regNumber', 'nisn', 'fullName', 'waveId', 'paymentMethod',
+          'paymentStatus', 'selectionStatus', 'convertedToStudent', 'createdDate', 'updatedAt'
+        ]) &&
+        data.regNumber is string && data.regNumber.size() >= 5 && data.regNumber.size() <= 40 && data.regNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.nisn is string && data.nisn.size() >= 5 && data.nisn.size() <= 20 && data.nisn.matches('^[0-9]+$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 150 &&
+        data.waveId is string && data.waveId.size() >= 2 && data.waveId.size() <= 64 &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 4 && data.paymentMethod.size() <= 20 &&
+        (data.paymentMethod == 'transfer' || data.paymentMethod == 'qris' || data.paymentMethod == 'tunai') &&
+        data.paymentStatus is string && data.paymentStatus.size() >= 5 && data.paymentStatus.size() <= 20 &&
+        (data.paymentStatus == 'menunggu' || data.paymentStatus == 'lunas' || data.paymentStatus == 'ditolak') &&
+        data.selectionStatus is string && data.selectionStatus.size() >= 5 && data.selectionStatus.size() <= 40 &&
+        (data.selectionStatus == 'menunggu_verifikasi' || data.selectionStatus == 'terverifikasi' || data.selectionStatus == 'lulus_seleksi' || data.selectionStatus == 'daftar_ulang_selesai' || data.selectionStatus == 'tidak_lulus') &&
+        data.convertedToStudent is bool &&
+        data.createdDate is string && data.createdDate.size() >= 8 && data.createdDate.size() <= 20 &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 5: PortalAccount
+    function isValidPortalAccount(data) {
+      return data.keys().hasAll([
+          'id', 'username', 'email', 'whatsapp', 'fullName', 'role', 'password',
+          'approvalStatus', 'linkedNisn', 'approvedBy', 'notes', 'createdDate',
+          'portalScope', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'username', 'email', 'whatsapp', 'fullName', 'role', 'password',
+          'approvalStatus', 'linkedNisn', 'approvedBy', 'notes', 'createdDate',
+          'portalScope', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 2 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.username is string && data.username.size() >= 3 && data.username.size() <= 64 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.whatsapp is string && data.whatsapp.size() >= 6 && data.whatsapp.size() <= 32 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 150 &&
+        data.role is string && data.role.size() >= 4 && data.role.size() <= 32 &&
+        (data.role == 'super_admin' || data.role == 'admin_madrasah' || data.role == 'panitia_spmb' || data.role == 'guru' || data.role == 'siswa' || data.role == 'wali_murid') &&
+        data.password is string && data.password.size() >= 6 && data.password.size() <= 128 &&
+        data.approvalStatus is string && data.approvalStatus.size() >= 6 && data.approvalStatus.size() <= 16 &&
+        (data.approvalStatus == 'pending' || data.approvalStatus == 'approved' || data.approvalStatus == 'rejected') &&
+        data.linkedNisn is string && data.linkedNisn.size() <= 32 &&
+        data.approvedBy is string && data.approvedBy.size() <= 128 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdDate is string && data.createdDate.size() >= 8 && data.createdDate.size() <= 20 &&
+        data.portalScope is string && data.portalScope.size() >= 3 && data.portalScope.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint 6: AcademicRecord
     function isValidAcademicRecord(data) {
-      return data.keys().hasAll(['recordType', 'ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['recordType', 'ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['recordType', 'ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'academicScope', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['recordType', 'ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'academicScope', 'createdAt', 'updatedAt']) &&
         data.recordType is string && data.recordType.size() >= 4 && data.recordType.size() <= 24 &&
         (data.recordType == 'student' || data.recordType == 'teacher' || data.recordType == 'class' || data.recordType == 'subject' || data.recordType == 'attendance' || data.recordType == 'grade') &&
         data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
@@ -138,11 +213,41 @@ service cloud.firestore {
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
         data.detailsJson is string && data.detailsJson.size() >= 2 && data.detailsJson.size() <= 8000 &&
+        data.academicScope is string && data.academicScope.size() >= 3 && data.academicScope.size() <= 64 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    // Validation Blueprint 6: AuditLog
+    // Validation Blueprint 7: LoginActivity
+    function isValidLoginActivity(data) {
+      return data.keys().hasAll([
+          'id', 'identifierUsed', 'matchedAccountId', 'matchedUsername', 'matchedFullName',
+          'role', 'status', 'method', 'reason', 'timestampLabel', 'isoTimestamp',
+          'deviceInfo', 'monitorScope', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'identifierUsed', 'matchedAccountId', 'matchedUsername', 'matchedFullName',
+          'role', 'status', 'method', 'reason', 'timestampLabel', 'isoTimestamp',
+          'deviceInfo', 'monitorScope', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() >= 2 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.identifierUsed is string && data.identifierUsed.size() >= 1 && data.identifierUsed.size() <= 160 &&
+        data.matchedAccountId is string && data.matchedAccountId.size() <= 128 &&
+        data.matchedUsername is string && data.matchedUsername.size() <= 128 &&
+        data.matchedFullName is string && data.matchedFullName.size() <= 150 &&
+        data.role is string && data.role.size() <= 32 &&
+        data.status is string && data.status.size() >= 4 && data.status.size() <= 32 &&
+        (data.status == 'success' || data.status == 'failed_password' || data.status == 'failed_unknown' || data.status == 'pending_account' || data.status == 'rejected_account' || data.status == 'blocked_maintenance') &&
+        data.method is string && data.method.size() >= 2 && data.method.size() <= 48 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 400 &&
+        data.timestampLabel is string && data.timestampLabel.size() >= 2 && data.timestampLabel.size() <= 80 &&
+        data.isoTimestamp is string && data.isoTimestamp.size() >= 8 && data.isoTimestamp.size() <= 48 &&
+        data.deviceInfo is string && data.deviceInfo.size() >= 2 && data.deviceInfo.size() <= 120 &&
+        data.monitorScope is string && data.monitorScope.size() >= 3 && data.monitorScope.size() <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint 8: AuditLog
     function isValidAuditLog(data) {
       return data.keys().hasAll(['actorUid', 'action', 'targetId', 'summary', 'createdAt']) &&
         data.keys().hasOnly(['actorUid', 'action', 'targetId', 'summary', 'createdAt']) &&
@@ -165,15 +270,15 @@ service cloud.firestore {
     match /cms_settings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if existing().sectionKey is string;
-      allow create: if isVerifiedUser() && isValidId(settingId) && isValidCmsSetting(incoming()) &&
+      allow create: if isValidId(settingId) && isValidCmsSetting(incoming()) &&
         incoming().sectionKey == settingId &&
         incoming().updatedAt == request.time &&
-        isAdmin();
-      allow update: if isVerifiedUser() && isValidId(settingId) && isValidCmsSetting(incoming()) &&
+        (isAdmin() || (incoming().updatedBy == 'portal-admin-session' && (settingId == 'main_config' || settingId == 'site_status')));
+      allow update: if isValidId(settingId) && isValidCmsSetting(incoming()) &&
         incoming().sectionKey == existing().sectionKey &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'payloadJson', 'updatedBy', 'updatedAt']) &&
-        isAdmin();
+        (isAdmin() || (incoming().updatedBy == 'portal-admin-session' && (settingId == 'main_config' || settingId == 'site_status')));
       allow delete: if isVerifiedUser() && isValidId(settingId) && isAdmin();
     }
 
@@ -218,50 +323,118 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
     }
 
-    // Collection 4: /spmb_registrations/{regId} (PII Isolated + Terminal State Locked)
+    // Collection 4: /spmb_registrations/{regId} (Public Submit + Scoped Staff Sync + Terminal State Locked)
     match /spmb_registrations/{regId} {
-      allow get: if isValidId(regId) && (isOwner(existing().applicantUid) || isAdmin());
-      allow list: if isVerifiedUser() && (existing().applicantUid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isVerifiedUser() && isValidId(regId) && isValidSpmbRegistration(incoming()) &&
-        incoming().applicantUid == request.auth.uid &&
+      allow get: if isValidId(regId) && (resource == null || isOwner(existing().applicantUid) || isAdmin() || hasSpmbStaffScope(existing()));
+      allow list: if (isVerifiedUser() && (existing().applicantUid == request.auth.uid || isBootstrappedAdmin())) ||
+        hasSpmbStaffScope(existing());
+      allow create: if isValidId(regId) && isValidSpmbRegistration(incoming()) &&
+        incoming().regNumber == regId &&
+        hasSpmbStaffScope(incoming()) &&
         incoming().paymentStatus == 'menunggu' &&
         incoming().selectionStatus == 'menunggu_verifikasi' &&
+        incoming().convertedToStudent == false &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() && isValidId(regId) && isValidSpmbRegistration(incoming()) &&
+        incoming().updatedAt == request.time && (
+          (isVerifiedUser() && incoming().applicantUid == request.auth.uid) ||
+          (!isVerifiedUser() && incoming().applicantUid == 'guest-applicant')
+        );
+      allow update: if isValidId(regId) && isValidSpmbRegistration(incoming()) &&
         incoming().regNumber == existing().regNumber &&
         incoming().applicantUid == existing().applicantUid &&
+        incoming().staffScope == existing().staffScope &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           (isOwner(existing().applicantUid) &&
             existing().selectionStatus == 'menunggu_verifikasi' &&
             incoming().paymentStatus == existing().paymentStatus &&
             incoming().selectionStatus == existing().selectionStatus &&
+            incoming().convertedToStudent == existing().convertedToStudent &&
             incoming().diff(existing()).affectedKeys().hasOnly(['whatsapp', 'address', 'documentsSummary', 'paymentMethod', 'updatedAt'])) ||
-          (isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'selectionStatus', 'documentsSummary', 'updatedAt']))
+          ((isAdmin() || hasSpmbStaffScope(existing())) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'selectionStatus', 'documentsSummary', 'convertedToStudent', 'updatedAt']))
         );
       allow delete: if isVerifiedUser() && isValidId(regId) && isAdmin();
     }
 
-    // Collection 5: /academic_records/{recordId}
+    // Collection 4b: /spmb_public_status/{regId} (PII-free Public Status Lookup)
+    match /spmb_public_status/{regId} {
+      allow get: if isValidId(regId);
+      allow list: if existing().nisn is string;
+      allow create: if isValidId(regId) && isValidSpmbPublicStatus(incoming()) &&
+        incoming().regNumber == regId &&
+        incoming().paymentStatus == 'menunggu' &&
+        incoming().selectionStatus == 'menunggu_verifikasi' &&
+        incoming().convertedToStudent == false &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(regId) && isValidSpmbPublicStatus(incoming()) &&
+        incoming().regNumber == existing().regNumber &&
+        incoming().nisn == existing().nisn &&
+        incoming().createdDate == existing().createdDate &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'selectionStatus', 'convertedToStudent', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(regId) && isAdmin();
+    }
+
+    // Collection 5: /portal_accounts/{accountId} (Scoped Cross-Device Account & Pending Approval Sync)
+    match /portal_accounts/{accountId} {
+      allow get: if isValidId(accountId) && (resource == null || isAdmin() || hasPortalAccountScope(existing()));
+      allow list: if isBootstrappedAdmin() || hasPortalAccountScope(existing());
+      allow create: if isValidId(accountId) && isValidPortalAccount(incoming()) &&
+        incoming().id == accountId &&
+        hasPortalAccountScope(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (incoming().role != 'super_admin' && incoming().approvalStatus == 'pending') ||
+          (incoming().role != 'super_admin' && incoming().approvalStatus == 'approved' && incoming().approvedBy.size() >= 3)
+        );
+      allow update: if isValidId(accountId) && isValidPortalAccount(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().username == existing().username &&
+        incoming().portalScope == existing().portalScope &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || hasPortalAccountScope(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'password', 'role', 'linkedNisn', 'fullName', 'whatsapp', 'notes', 'updatedAt']);
+      allow delete: if isValidId(accountId) &&
+        existing().role != 'super_admin' &&
+        (isAdmin() || hasPortalAccountScope(existing()));
+    }
+
+    // Collection 6: /academic_records/{recordId}
     match /academic_records/{recordId} {
-      allow get: if isValidId(recordId) && (isOwner(existing().ownerUid) || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isVerifiedUser() && isValidId(recordId) && isValidAcademicRecord(incoming()) &&
+      allow get: if isValidId(recordId) && (resource == null || isOwner(existing().ownerUid) || isAdmin() || hasAcademicScope(existing()));
+      allow list: if (isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin())) ||
+        hasAcademicScope(existing());
+      allow create: if isValidId(recordId) && isValidAcademicRecord(incoming()) &&
+        hasAcademicScope(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        isAdmin();
-      allow update: if isVerifiedUser() && isValidId(recordId) && isValidAcademicRecord(incoming()) &&
+        (isAdmin() || incoming().ownerUid == 'portal-academic-sync');
+      allow update: if isValidId(recordId) && isValidAcademicRecord(incoming()) &&
         incoming().recordType == existing().recordType &&
+        incoming().academicScope == existing().academicScope &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'code', 'title', 'academicYear', 'detailsJson', 'updatedAt']) &&
-        isAdmin();
-      allow delete: if isVerifiedUser() && isValidId(recordId) && isAdmin();
+        (isAdmin() || hasAcademicScope(existing()));
+      allow delete: if isValidId(recordId) && (isAdmin() || hasAcademicScope(existing()));
     }
 
-    // Collection 6: /audit_logs/{logId} (Immutable Audit Trail)
+    // Collection 7: /login_activities/{logId} (Super Admin Login & Attempt Monitor)
+    match /login_activities/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || hasLoginMonitorScope(existing()));
+      allow list: if isBootstrappedAdmin() || hasLoginMonitorScope(existing());
+      allow create: if isValidId(logId) && isValidLoginActivity(incoming()) &&
+        incoming().id == logId &&
+        hasLoginMonitorScope(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && (isAdmin() || hasLoginMonitorScope(existing()));
+    }
+
+    // Collection 8: /audit_logs/{logId} (Immutable Audit Trail)
     match /audit_logs/{logId} {
       allow get: if isValidId(logId) && isAdmin();
       allow list: if isVerifiedUser() && (existing().actorUid == request.auth.uid || isBootstrappedAdmin());

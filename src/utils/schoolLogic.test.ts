@@ -415,4 +415,228 @@ test('Super Admin exclusive permissions, maintenance lock, login activity filter
   assert.equal(validateSuperAdminJsonImport('{bad json').ok, false);
 });
 
+test('sanitizePhoneForDb, mergeRemoteAndLocalSpmb, and mergeRemoteAndLocalById keep cross-device sync consistent', async () => {
+  const { sanitizePhoneForDb, mergeRemoteAndLocalSpmb, mergeRemoteAndLocalById } = await import(
+    './schoolLogic'
+  );
+
+  assert.equal(sanitizePhoneForDb('+062 823-2611 0578'), '+062823-26110578');
+  assert.match(sanitizePhoneForDb('0816 657 978 (WA)'), /^[0-9+\-]+$/);
+
+  const localSeed = [
+    {
+      id: 'spmb-seed-001',
+      regNumber: 'SPMB-2027-1001-001',
+      status: 'terverifikasi',
+      createdAt: '2026-11-30',
+    },
+    {
+      id: 'SPMB-2027-1088-002',
+      regNumber: 'SPMB-2027-1088-002',
+      status: 'menunggu_verifikasi',
+      createdAt: '2026-12-05',
+    },
+  ];
+  const remote = [
+    {
+      id: 'SPMB-2027-1088-002',
+      regNumber: 'SPMB-2027-1088-002',
+      status: 'lulus_seleksi',
+      createdAt: '2026-12-05',
+    },
+    {
+      id: 'SPMB-2027-7788-003',
+      regNumber: 'SPMB-2027-7788-003',
+      status: 'menunggu_verifikasi',
+      createdAt: '2026-12-06',
+    },
+  ];
+
+  const merged = mergeRemoteAndLocalSpmb(remote, localSeed);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].regNumber, 'SPMB-2027-7788-003');
+  assert.equal(merged[1].regNumber, 'SPMB-2027-1088-002');
+  assert.equal(merged[1].status, 'lulus_seleksi');
+  assert.equal(merged[2].id, 'spmb-seed-001');
+
+  const mergedAccs = mergeRemoteAndLocalById(
+    [{ id: 'acc-new', name: 'New Remote' }],
+    [
+      { id: 'acc-seed', name: 'Seed' },
+      { id: 'acc-del', name: 'Deleted' },
+    ],
+    ['acc-del']
+  );
+  assert.equal(mergedAccs.length, 2);
+  assert.equal(mergedAccs[0].id, 'acc-new');
+  assert.equal(mergedAccs[1].id, 'acc-seed');
+});
+
+test('formatIndonesianDayAndDate formats ISO dates to exact Indonesian day and date without timezone drift', async () => {
+  const { formatIndonesianDayAndDate } = await import('./schoolLogic');
+
+  const monday = formatIndonesianDayAndDate('2026-11-30');
+  assert.equal(monday.dayName, 'Senin');
+  assert.equal(monday.dateFormatted, '30 November 2026');
+  assert.equal(monday.shortDate, '30/11/2026');
+  assert.equal(monday.fullLabel, 'Senin, 30 November 2026');
+  assert.equal(monday.isoDate, '2026-11-30');
+
+  const sunday = formatIndonesianDayAndDate('2026-12-06T23:55:00Z');
+  assert.equal(sunday.dayName, 'Minggu');
+  assert.equal(sunday.fullLabel, 'Minggu, 06 Desember 2026');
+
+  assert.equal(formatIndonesianDayAndDate('').fullLabel, '-');
+  assert.equal(formatIndonesianDayAndDate('2026-02-30').fullLabel, '-');
+});
+
+test('filterSpmbApplicants, summarizeSpmbApplicants, and describeActiveSpmbFilters filter accurately across criteria', async () => {
+  const {
+    DEFAULT_SPMB_FILTERS,
+    filterSpmbApplicants,
+    summarizeSpmbApplicants,
+    describeActiveSpmbFilters,
+  } = await import('./schoolLogic');
+
+  const sample = [
+    {
+      id: '1',
+      regNumber: 'SPMB-2027-1001-001',
+      fullName: 'Muhammad Zidan Al-Faruq',
+      nisn: '0128391001',
+      gender: 'L' as const,
+      previousSchool: 'MI NU Gebog Kudus',
+      parentName: 'H. Ahmad Syafii',
+      whatsapp: '+06282326110578',
+      address: 'Gebog Kudus',
+      waveId: 'gelombang-1',
+      paymentMethod: 'qris' as const,
+      paymentStatus: 'lunas' as const,
+      selectionStatus: 'terverifikasi' as const,
+      convertedToStudent: false,
+      createdAt: '2026-11-30',
+    },
+    {
+      id: '2',
+      regNumber: 'SPMB-2027-1088-002',
+      fullName: 'Muhammad Raffa Al-Fatih',
+      nisn: '0128391088',
+      gender: 'L' as const,
+      previousSchool: 'MI NU Banat Kudus',
+      parentName: 'Bpk. H. Abdul Karim',
+      whatsapp: '0816657978',
+      address: 'Besito Gebog Kudus',
+      waveId: 'gelombang-1',
+      paymentMethod: 'qris' as const,
+      paymentStatus: 'menunggu' as const,
+      selectionStatus: 'menunggu_verifikasi' as const,
+      convertedToStudent: false,
+      createdAt: '2026-12-05',
+    },
+    {
+      id: '3',
+      regNumber: 'SPMB-2027-7788-003',
+      fullName: 'Siti Aminah Zahra',
+      nisn: '0128397788',
+      gender: 'P' as const,
+      previousSchool: 'SDN 1 Besito',
+      parentName: 'Ibu Fatimah',
+      whatsapp: '081234567788',
+      address: 'Besito Gebog',
+      waveId: 'gelombang-2',
+      paymentMethod: 'transfer' as const,
+      paymentStatus: 'lunas' as const,
+      selectionStatus: 'lulus_seleksi' as const,
+      convertedToStudent: true,
+      createdAt: '2026-12-06',
+    },
+  ];
+
+  assert.equal(filterSpmbApplicants(sample, DEFAULT_SPMB_FILTERS).length, 3);
+  assert.equal(
+    filterSpmbApplicants(sample, { ...DEFAULT_SPMB_FILTERS, gender: 'P' }).length,
+    1
+  );
+  assert.equal(
+    filterSpmbApplicants(sample, {
+      ...DEFAULT_SPMB_FILTERS,
+      selectionStatus: 'lulus_seleksi',
+    })[0].regNumber,
+    'SPMB-2027-7788-003'
+  );
+  assert.equal(
+    filterSpmbApplicants(sample, {
+      ...DEFAULT_SPMB_FILTERS,
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-05',
+    })[0].fullName,
+    'Muhammad Raffa Al-Fatih'
+  );
+  assert.equal(
+    filterSpmbApplicants(sample, { ...DEFAULT_SPMB_FILTERS, query: 'Minggu, 06 Desember' }).length,
+    1
+  );
+
+  const summary = summarizeSpmbApplicants(sample);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.lunas, 2);
+  assert.equal(summary.menungguBayar, 1);
+  assert.equal(summary.lakiLaki, 2);
+  assert.equal(summary.perempuan, 1);
+
+  const descEmpty = describeActiveSpmbFilters(DEFAULT_SPMB_FILTERS);
+  assert.equal(descEmpty, 'Semua Data Pendaftar (Tanpa Filter)');
+
+  const descFiltered = describeActiveSpmbFilters(
+    {
+      ...DEFAULT_SPMB_FILTERS,
+      selectionStatus: 'lulus_seleksi',
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-06',
+    },
+    [{ id: 'gelombang-1', title: 'Gelombang I' }]
+  );
+  assert.ok(descFiltered.includes('Status Seleksi: Lulus Seleksi'));
+  assert.ok(descFiltered.includes('01/12/2026 s.d. 06/12/2026'));
+});
+
+test('buildSpmbReportRows prepares complete rows with Indonesian day and date for PDF, Excel, and Printout', async () => {
+  const { buildSpmbReportRows } = await import('./spmbReportExport');
+
+  const rows = buildSpmbReportRows(
+    [
+      {
+        id: 'spmb-seed-001',
+        regNumber: 'SPMB-2027-1001-001',
+        fullName: 'Muhammad Zidan Al-Faruq',
+        nisn: '0128391001',
+        birthPlace: 'Kudus',
+        birthDate: '2014-04-18',
+        gender: 'L',
+        previousSchool: 'MI NU Gebog Kudus',
+        parentName: 'H. Ahmad Syafii',
+        whatsapp: '+06282326110578',
+        address: 'Gebog Kudus',
+        waveId: 'gelombang-1',
+        paymentMethod: 'qris',
+        paymentStatus: 'lunas',
+        selectionStatus: 'terverifikasi',
+        convertedToStudent: false,
+        createdAt: '2026-11-30',
+      },
+    ],
+    [{ id: 'gelombang-1', title: 'Gelombang I (Jalur Awal)' }]
+  );
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dayName, 'Senin');
+  assert.equal(rows[0].shortDate, '30/11/2026');
+  assert.equal(rows[0].dayAndDateLabel, 'Senin, 30 November 2026');
+  assert.equal(rows[0].waveTitle, 'Gelombang I (Jalur Awal)');
+  assert.equal(rows[0].paymentLabel, 'QRIS (Lunas)');
+  assert.equal(rows[0].selectionStatusLabel, 'Terverifikasi');
+  assert.equal(rows[0].convertedLabel, 'Belum Konversi');
+});
+
+
 

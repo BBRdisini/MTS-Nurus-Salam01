@@ -18,16 +18,23 @@ test('Phase 0 Dirty Dozen & Eight Pillars Security Rule Verification', () => {
   // 4. Self-assigned privilege escalation blocked on /users/{userId}
   assert.ok(rulesContent.includes("(incoming().role == 'siswa' || incoming().role == 'wali_murid')"));
 
-  // 5. Shadow field injection blocked via hasOnly on all 6 entities
+  // 5. Shadow field injection blocked via hasOnly on all entities
   assert.ok(rulesContent.includes('isValidCmsSetting'));
   assert.ok(rulesContent.includes('isValidCmsItem'));
   assert.ok(rulesContent.includes('isValidUserProfile'));
   assert.ok(rulesContent.includes('isValidSpmbRegistration'));
+  assert.ok(rulesContent.includes('isValidSpmbPublicStatus'));
+  assert.ok(rulesContent.includes('isValidPortalAccount'));
   assert.ok(rulesContent.includes('isValidAcademicRecord'));
+  assert.ok(rulesContent.includes('isValidLoginActivity'));
   assert.ok(rulesContent.includes('isValidAuditLog'));
 
-  // 6. Terminal state locking on SPMB registrations
+  // 6. Terminal state locking & cross-device scoped staff sync on SPMB registrations
   assert.ok(rulesContent.includes("existing().selectionStatus == 'menunggu_verifikasi'"));
+  assert.ok(rulesContent.includes("hasSpmbStaffScope"));
+  assert.ok(rulesContent.includes("hasPortalAccountScope"));
+  assert.ok(rulesContent.includes("hasAcademicScope"));
+  assert.ok(rulesContent.includes("hasLoginMonitorScope"));
 
   // 7. Temporal integrity (strict server timestamps)
   assert.ok(rulesContent.includes('incoming().createdAt == request.time'));
@@ -36,3 +43,4 @@ test('Phase 0 Dirty Dozen & Eight Pillars Security Rule Verification', () => {
   // 8. Immutable audit logs
   assert.ok(rulesContent.includes('allow update, delete: if false;'));
 });
+

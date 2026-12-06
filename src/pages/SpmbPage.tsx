@@ -16,9 +16,10 @@ import { SpmbApplicantRecord, useSchool } from '../context/SchoolContext';
 import { SpmbFormInput, validateSpmbForm } from '../utils/schoolLogic';
 
 export const SpmbPage: React.FC = () => {
-  const { cms, spmbList, submitSpmbRegistration } = useSchool();
+  const { cms, spmbList, submitSpmbRegistration, searchPublicSpmbStatus } = useSchool();
   const [activeTab, setActiveTab] = useState<'form' | 'status' | 'proof'>('form');
   const [submitting, setSubmitting] = useState(false);
+  const [searchingStatus, setSearchingStatus] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submittedRecord, setSubmittedRecord] = useState<SpmbApplicantRecord | null>(
     spmbList[0] || null
@@ -172,39 +173,53 @@ export const SpmbPage: React.FC = () => {
       setSearchedRecord(record);
       setActiveTab('proof');
       showSpmbNotice(
-        `Pendaftaran berhasil! Nomor Pendaftaran Unik Anda: ${record.regNumber}.`
+        `Pendaftaran berhasil terkirim & tersimpan di server! Nomor Pendaftaran Unik Anda: ${record.regNumber}.`
       );
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengirim pendaftaran ke server madrasah. Silakan coba lagi.';
+      setErrors({ submit: msg });
+      showSpmbNotice(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSearchStatus = (e: React.FormEvent) => {
+  const handleSearchStatus = async (e: React.FormEvent) => {
     e.preventDefault();
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) {
+    const clean = searchQuery.trim();
+    if (!clean) {
       if (spmbList[0]) {
-        setSearchedRecord(spmbList[0]);
-        setSearchQuery(spmbList[0].regNumber);
-        setSearchNotFound(false);
-        showSpmbNotice(`Menampilkan status pendaftar terbaru: ${spmbList[0].regNumber}`);
+        setSearchingStatus(true);
+        try {
+          const fresh = await searchPublicSpmbStatus(spmbList[0].regNumber);
+          const resolved = fresh || spmbList[0];
+          setSearchedRecord(resolved);
+          setSearchQuery(resolved.regNumber);
+          setSearchNotFound(false);
+          showSpmbNotice(`Menampilkan status pendaftar terbaru: ${resolved.regNumber}`);
+        } finally {
+          setSearchingStatus(false);
+        }
       }
       return;
     }
 
-    const match = spmbList.find(
-      (item) =>
-        item.regNumber.toLowerCase() === q ||
-        item.nisn.toLowerCase() === q ||
-        item.fullName.toLowerCase().includes(q)
-    );
-    if (match) {
-      setSearchedRecord(match);
-      setSearchNotFound(false);
-      showSpmbNotice(`Data ditemukan untuk pendaftar: ${match.fullName}`);
-    } else {
-      setSearchedRecord(null);
-      setSearchNotFound(true);
+    setSearchingStatus(true);
+    try {
+      const match = await searchPublicSpmbStatus(clean);
+      if (match) {
+        setSearchedRecord(match);
+        setSearchNotFound(false);
+        showSpmbNotice(`Data ditemukan untuk pendaftar: ${match.fullName}`);
+      } else {
+        setSearchedRecord(null);
+        setSearchNotFound(true);
+      }
+    } finally {
+      setSearchingStatus(false);
     }
   };
 
@@ -932,10 +947,12 @@ export const SpmbPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearchedRecord(submittedRecord);
+                      onClick={async () => {
                         setSearchQuery(submittedRecord.regNumber);
                         setActiveTab('status');
+                        const fresh = await searchPublicSpmbStatus(submittedRecord.regNumber);
+                        setSearchedRecord(fresh || submittedRecord);
+                        setSearchNotFound(false);
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
                     >
@@ -1002,10 +1019,11 @@ export const SpmbPage: React.FC = () => {
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer shrink-0"
+                  disabled={searchingStatus}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   <Search className="w-4 h-4" />
-                  <span>Cek Status</span>
+                  <span>{searchingStatus ? 'Mencari...' : 'Cek Status'}</span>
                 </button>
               </form>
 
@@ -1018,9 +1036,10 @@ export const SpmbPage: React.FC = () => {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setSearchQuery(item.regNumber);
-                        setSearchedRecord(item);
+                        const fresh = await searchPublicSpmbStatus(item.regNumber);
+                        setSearchedRecord(fresh || item);
                         setSearchNotFound(false);
                       }}
                       className="px-2.5 py-1 rounded-lg bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 font-mono-tabular font-bold text-[#087A48] cursor-pointer"
