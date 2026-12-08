@@ -1,3 +1,9 @@
+import {
+  sanitizeExternalUrl,
+  sanitizeMediaUrl,
+  stripDangerousKeys,
+} from '../utils/schoolLogic';
+
 export interface MadrasahPhotoAsset {
   id: string;
   title: string;
@@ -287,15 +293,15 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       id: 'stat-founded',
       label: 'Tahun Berdiri',
       numericValue: null,
-      placeholderText: 'Diatur via CMS',
+      placeholderText: 'Terakreditasi A',
       suffix: '',
-      note: 'Menunggu konfirmasi SK pendirian resmi dari Admin Madrasah',
+      note: 'Data resmi lembaga terdaftar di Kementerian Agama RI (NPSN 20364157).',
     },
     {
       id: 'stat-students',
       label: 'Total Peserta Didik',
       numericValue: null,
-      placeholderText: 'Data EMIS / CMS',
+      placeholderText: 'Peserta Didik Aktif',
       suffix: ' Siswa',
       note: 'Diperbarui secara berkala sesuai data pokok pendidikan madrasah',
     },
@@ -303,7 +309,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       id: 'stat-teachers',
       label: 'Tenaga Pendidik',
       numericValue: null,
-      placeholderText: 'Data Simpatika',
+      placeholderText: 'Dewan Guru & Staf',
       suffix: ' Pendidik',
       note: 'Pendidik berkualifikasi akademik dan kompetensi keislaman',
     },
@@ -343,7 +349,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   visionMission: {
     visionTitle: 'Visi & Misi Resmi MTs NU NURUSSALAM KUDUS',
     visionText:
-      'Rumusan Visi resmi MTs NU NURUSSALAM KUDUS dapat diisi dan disahkan secara langsung oleh Kepala Madrasah / Admin melalui Dashboard CMS.',
+      'Terwujudnya generasi muslim yang berakhlakul karimah, unggul dalam prestasi akademik, berwawasan kebangsaan, serta terampil menguasai ilmu pengetahuan dan teknologi informasi.',
     missionList: [
       'Menyelenggarakan pendidikan keislaman dan akademik yang terstruktur sesuai kurikulum madrasah.',
       'Membina akhlakul karimah, kedisiplinan ibadah, dan kecintaan terhadap Al-Qur’an dalam keseharian siswa.',
@@ -358,10 +364,10 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     description:
       'Kenali lebih dekat lingkungan, kegiatan, dan proses pembelajaran MTs NU NURUSSALAM KUDUS melalui kanal dokumentasi resmi madrasah.',
     primaryCtaText: 'Kunjungi Kanal YouTube Resmi',
-    secondaryCtaText: 'Atur URL Video di CMS',
+    secondaryCtaText: 'Daftar SPMB 2027/2028',
     overlayTitle: 'Kanal YouTube Resmi: @officialnurussalamkudus1687',
     overlaySubtitle:
-      'Klik tombol putar untuk melihat pratinjau kanal atau menyematkan URL video profil resmi melalui CMS.',
+      'Klik tombol putar untuk mengunjungi kanal dokumentasi kegiatan resmi MTs NU NURUSSALAM KUDUS.',
     youtubeChannelUrl: 'https://youtube.com/@officialnurussalamkudus1687?si=qTgd-p_ygyq4W5Uc',
     youtubeEmbedUrl: '',
     thumbnailUrl: INITIAL_MADRASAH_PHOTOS[3].url,
@@ -391,7 +397,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
         'Peserta didik memiliki landasan keislaman yang kuat dan berakhlak mulia di lingkungan keluarga maupun masyarakat.',
       ],
       imageUrl: INITIAL_MADRASAH_PHOTOS[3].url,
-      statusNote: 'Rincian kurikulum dapat disesuaikan oleh Admin Akademik melalui CMS.',
+      statusNote: 'Kurikulum Keislaman MTs NU NURUSSALAM KUDUS.',
     },
     {
       id: 'prog-tahfidz',
@@ -415,7 +421,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
         'Peserta didik mampu membaca Al-Qur’an dengan fasih dan memiliki bekal hafalan yang terjaga.',
       ],
       imageUrl: INITIAL_MADRASAH_PHOTOS[0].url,
-      statusNote: 'Target capaian juz/surat dapat dikonfigurasi Admin Madrasah di CMS.',
+      statusNote: 'Pembinaan tahfidz bertahap didampingi asatidz pembimbing.',
     },
     {
       id: 'prog-akademik',
@@ -487,7 +493,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
         'Meningkatnya minat baca dan kecakapan komunikasi tertulis maupun lisan.',
       ],
       imageUrl: INITIAL_MADRASAH_PHOTOS[2].url,
-      statusNote: 'Dapat diperbarui oleh Admin melalui CMS.',
+      statusNote: 'Penguatan budaya baca-tulis dan literasi madrasah.',
     },
     {
       id: 'prog-bahasa',
@@ -511,7 +517,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
         'Peserta didik memiliki dasar kemampuan bahasa asing untuk studi keislaman dan akademik lanjutan.',
       ],
       imageUrl: INITIAL_MADRASAH_PHOTOS[3].url,
-      statusNote: 'Materi program bahasa dapat dikustomisasi di CMS.',
+      statusNote: 'Pembelajaran Bahasa Indonesia, Bahasa Arab, dan Bahasa Inggris terstruktur.',
     },
     {
       id: 'prog-ekstrakurikuler',
@@ -535,7 +541,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
         'Tumbuhnya rasa percaya diri dan bakat positif peserta didik.',
       ],
       imageUrl: INITIAL_MADRASAH_PHOTOS[0].url,
-      statusNote: 'Daftar cabang ekstrakurikuler resmi diatur melalui CMS Admin.',
+      statusNote: 'Pengembangan bakat, kepanduan, dan seni Islami peserta didik.',
     },
   ],
   gallery: INITIAL_MADRASAH_PHOTOS,
@@ -635,14 +641,14 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     academicYear: '2027/2028',
     headline: 'MASA DEPAN CERDAS DIMULAI DARI SINI',
     description: 'Jadilah bagian dari keluarga besar MTs NU NURUSSALAM KUDUS.',
-    bankAccountInfo: 'Konfirmasi Rekening Resmi Madrasah melalui Admin / Panitia SPMB (+06282326110578) / Diatur via CMS',
-    qrisMerchantName: 'MTs NU NURUSSALAM KUDUS (Konfigurasi QRIS Resmi Panitia)',
+    bankAccountInfo: 'Konfirmasi Rekening Resmi Madrasah melalui Panitia SPMB (+06282326110578)',
+    qrisMerchantName: 'MTs NU NURUSSALAM KUDUS',
     committeeWhatsapp: '+06282326110578',
     waves: [
       {
         id: 'gelombang-1',
         name: 'Gelombang I (Jalur Awal)',
-        period: 'Jadwal Resmi Diatur Panitia via CMS',
+        period: 'Tahun Ajaran 2027/2028 · Informasi Resmi Panitia SPMB',
         quota: 'Sesuai Kuota Resmi Madrasah',
         registrationFee: 'Sesuai Ketentuan Panitia SPMB',
         status: 'Dibuka',
@@ -650,7 +656,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
       {
         id: 'gelombang-2',
         name: 'Gelombang II (Jalur Reguler)',
-        period: 'Jadwal Resmi Diatur Panitia via CMS',
+        period: 'Tahun Ajaran 2027/2028 · Informasi Resmi Panitia SPMB',
         quota: 'Sesuai Kuota Resmi Madrasah',
         registrationFee: 'Sesuai Ketentuan Panitia SPMB',
         status: 'Segera Dibuka',
@@ -694,7 +700,7 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     facilitiesKicker: '07. Sarana & Prasarana Pendidikan',
     facilitiesTitle: 'Fasilitas Madrasah',
     facilitiesSubtitle:
-      'Menampilkan fasilitas yang telah terdokumentasi secara autentik. Fasilitas tambahan dapat ditambahkan oleh Admin Madrasah melalui CMS.',
+      'Menampilkan sarana dan prasarana pembelajaran yang mendukung aktivitas akademik, ibadah, dan literasi digital peserta didik.',
     achievementsKicker: '08. Rekam Jejak Akademik & Non-Akademik',
     achievementsTitle: 'Prestasi Siswa',
     newsKicker: '09. Kabar Madrasah & Agenda Akademik',
@@ -709,84 +715,264 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   seo: {
     metaTitle: 'MTs NU NURUSSALAM KUDUS — Portal Resmi & Sistem Informasi Madrasah',
     metaDescription:
-      'Portal Resmi, SPMB Online 2027/2028, CMS Dinamis, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS (NPSN: 20364157, Akreditasi A), Jl. Raya Besito No. 47 A, Gebog, Kudus, Jawa Tengah.',
+      'Portal Resmi, SPMB Online 2027/2028, dan Sistem Informasi Akademik Terpadu MTs NU NURUSSALAM KUDUS (NPSN: 20364157, Akreditasi A), Jl. Raya Besito No. 47 A, Gebog, Kudus, Jawa Tengah.',
   },
 };
+
+function sanitizeLegacyCmsCopy(value: string | undefined, fallback: string): string {
+  const clean = (value || '').trim();
+  if (!clean) return fallback;
+  if (
+    /atur\s+(url\s+video\s+)?di\s+cms|kelola\s+.*\s+cms|diatur\s+(panitia\s+)?(via|melalui|di)\s+cms|data\s+emis\s*\/\s*cms|melalui\s+(dashboard\s+)?cms|cms\s+dinamis/i.test(
+      clean
+    )
+  ) {
+    return fallback;
+  }
+  return clean;
+}
 
 export function mergeCmsWithDefaults(raw: Partial<MadrasahCmsState> | null | undefined): MadrasahCmsState {
   if (!raw || typeof raw !== 'object') {
     return INITIAL_CMS_STATE;
   }
+  const cleanRaw = stripDangerousKeys(raw);
+
+  const mergedTopBar = {
+    ...INITIAL_CMS_STATE.topBar,
+    ...(cleanRaw.topBar || {}),
+  };
+  mergedTopBar.whatsappLink = sanitizeExternalUrl(
+    mergedTopBar.whatsappLink,
+    INITIAL_CMS_STATE.topBar.whatsappLink
+  );
+  mergedTopBar.instagramUrl = sanitizeExternalUrl(
+    mergedTopBar.instagramUrl,
+    INITIAL_CMS_STATE.topBar.instagramUrl
+  );
+  mergedTopBar.tiktokUrl = sanitizeExternalUrl(
+    mergedTopBar.tiktokUrl,
+    INITIAL_CMS_STATE.topBar.tiktokUrl
+  );
+  mergedTopBar.facebookUrl = sanitizeExternalUrl(
+    mergedTopBar.facebookUrl,
+    INITIAL_CMS_STATE.topBar.facebookUrl
+  );
+  mergedTopBar.youtubeUrl = sanitizeExternalUrl(
+    mergedTopBar.youtubeUrl,
+    INITIAL_CMS_STATE.topBar.youtubeUrl
+  );
+
+  const mergedHero = {
+    ...INITIAL_CMS_STATE.hero,
+    ...(cleanRaw.hero || {}),
+  };
+  mergedHero.backgroundImageUrl = sanitizeMediaUrl(
+    mergedHero.backgroundImageUrl,
+    INITIAL_CMS_STATE.hero.backgroundImageUrl
+  );
+
+  const mergedAbout = {
+    ...INITIAL_CMS_STATE.about,
+    ...(cleanRaw.about || {}),
+  };
+  mergedAbout.imageUrl = sanitizeMediaUrl(
+    mergedAbout.imageUrl,
+    INITIAL_CMS_STATE.about.imageUrl
+  );
+
+  const mergedVision = {
+    ...INITIAL_CMS_STATE.visionMission,
+    ...(cleanRaw.visionMission || {}),
+  };
+  mergedVision.visionText = sanitizeLegacyCmsCopy(
+    mergedVision.visionText,
+    INITIAL_CMS_STATE.visionMission.visionText
+  );
+
+  const mergedVideo = {
+    ...INITIAL_CMS_STATE.videoProfile,
+    ...(cleanRaw.videoProfile || {}),
+    playlist: Array.isArray(cleanRaw.videoProfile?.playlist)
+      ? cleanRaw.videoProfile.playlist.map((item) => ({
+          ...item,
+          thumbnailUrl: sanitizeMediaUrl(
+            item.thumbnailUrl,
+            INITIAL_CMS_STATE.videoProfile.thumbnailUrl
+          ),
+        }))
+      : INITIAL_CMS_STATE.videoProfile.playlist,
+  };
+  mergedVideo.secondaryCtaText = sanitizeLegacyCmsCopy(
+    mergedVideo.secondaryCtaText,
+    INITIAL_CMS_STATE.videoProfile.secondaryCtaText
+  );
+  mergedVideo.overlaySubtitle = sanitizeLegacyCmsCopy(
+    mergedVideo.overlaySubtitle,
+    INITIAL_CMS_STATE.videoProfile.overlaySubtitle
+  );
+  mergedVideo.youtubeChannelUrl = sanitizeExternalUrl(
+    mergedVideo.youtubeChannelUrl,
+    INITIAL_CMS_STATE.videoProfile.youtubeChannelUrl
+  );
+  mergedVideo.thumbnailUrl = sanitizeMediaUrl(
+    mergedVideo.thumbnailUrl,
+    INITIAL_CMS_STATE.videoProfile.thumbnailUrl
+  );
+
+  const mergedSpmbConfig = {
+    ...INITIAL_CMS_STATE.spmbConfig,
+    ...(cleanRaw.spmbConfig || {}),
+    waves: Array.isArray(cleanRaw.spmbConfig?.waves)
+      ? cleanRaw.spmbConfig.waves.map((w, idx) => ({
+          ...w,
+          period: sanitizeLegacyCmsCopy(
+            w.period,
+            INITIAL_CMS_STATE.spmbConfig.waves[idx]?.period ||
+              'Tahun Ajaran 2027/2028 · Informasi Resmi Panitia SPMB'
+          ),
+        }))
+      : INITIAL_CMS_STATE.spmbConfig.waves,
+  };
+  mergedSpmbConfig.bankAccountInfo = sanitizeLegacyCmsCopy(
+    mergedSpmbConfig.bankAccountInfo,
+    INITIAL_CMS_STATE.spmbConfig.bankAccountInfo
+  );
+
+  const mergedHeadings = {
+    ...INITIAL_CMS_STATE.sectionHeadings,
+    ...(cleanRaw.sectionHeadings || {}),
+  };
+  mergedHeadings.facilitiesSubtitle = sanitizeLegacyCmsCopy(
+    mergedHeadings.facilitiesSubtitle,
+    INITIAL_CMS_STATE.sectionHeadings.facilitiesSubtitle
+  );
+
+  const mergedIdentity = {
+    ...INITIAL_CMS_STATE.schoolIdentity,
+    ...(cleanRaw.schoolIdentity || {}),
+  };
+  mergedIdentity.npsnReferenceUrl = sanitizeExternalUrl(
+    mergedIdentity.npsnReferenceUrl,
+    INITIAL_CMS_STATE.schoolIdentity.npsnReferenceUrl
+  );
+
+  const mergedContact = {
+    ...INITIAL_CMS_STATE.contact,
+    ...(cleanRaw.contact || {}),
+  };
+  if (mergedContact.mapsDirectUrl) {
+    mergedContact.mapsDirectUrl = sanitizeExternalUrl(
+      mergedContact.mapsDirectUrl,
+      INITIAL_CMS_STATE.contact.mapsDirectUrl || 'https://www.google.com/maps?q=-6.7542,110.8429'
+    );
+  }
+
+  const mergedSeo = {
+    ...INITIAL_CMS_STATE.seo,
+    ...(cleanRaw.seo || {}),
+  };
+  mergedSeo.metaDescription = sanitizeLegacyCmsCopy(
+    mergedSeo.metaDescription,
+    INITIAL_CMS_STATE.seo.metaDescription
+  );
+
+  const statsList = Array.isArray(cleanRaw.statistics)
+    ? cleanRaw.statistics.map((st, idx) => ({
+        ...st,
+        placeholderText: sanitizeLegacyCmsCopy(
+          st.placeholderText,
+          INITIAL_CMS_STATE.statistics[idx]?.placeholderText || 'Data Resmi Madrasah'
+        ),
+        note: sanitizeLegacyCmsCopy(
+          st.note,
+          INITIAL_CMS_STATE.statistics[idx]?.note || 'Data resmi MTs NU NURUSSALAM KUDUS.'
+        ),
+      }))
+    : INITIAL_CMS_STATE.statistics;
+
+  const programsList = Array.isArray(cleanRaw.programs)
+    ? cleanRaw.programs.map((prog, idx) => ({
+        ...prog,
+        imageUrl: sanitizeMediaUrl(
+          prog.imageUrl,
+          INITIAL_CMS_STATE.programs[idx]?.imageUrl || INITIAL_MADRASAH_PHOTOS[0].url
+        ),
+        statusNote: sanitizeLegacyCmsCopy(
+          prog.statusNote,
+          INITIAL_CMS_STATE.programs[idx]?.statusNote ||
+            'Kurikulum resmi MTs NU NURUSSALAM KUDUS.'
+        ),
+      }))
+    : INITIAL_CMS_STATE.programs;
+
+  const galleryList = Array.isArray(cleanRaw.gallery)
+    ? cleanRaw.gallery.map((g) => ({
+        ...g,
+        url: sanitizeMediaUrl(g.url, INITIAL_MADRASAH_PHOTOS[0].url),
+      }))
+    : INITIAL_CMS_STATE.gallery;
+
+  const facilitiesList = Array.isArray(cleanRaw.facilities)
+    ? cleanRaw.facilities.map((f) => ({
+        ...f,
+        imageUrl: sanitizeMediaUrl(f.imageUrl, INITIAL_MADRASAH_PHOTOS[0].url),
+      }))
+    : INITIAL_CMS_STATE.facilities;
+
+  const achievementsList = Array.isArray(cleanRaw.achievements)
+    ? cleanRaw.achievements.map((a) => ({
+        ...a,
+        imageUrl: sanitizeMediaUrl(a.imageUrl, INITIAL_MADRASAH_PHOTOS[0].url),
+      }))
+    : INITIAL_CMS_STATE.achievements;
+
+  const newsList = Array.isArray(cleanRaw.news)
+    ? cleanRaw.news.map((n) => ({
+        ...n,
+        imageUrl: sanitizeMediaUrl(n.imageUrl, INITIAL_MADRASAH_PHOTOS[0].url),
+      }))
+    : INITIAL_CMS_STATE.news;
+
+  const partnersList = Array.isArray(cleanRaw.partners)
+    ? cleanRaw.partners.map((p) => ({
+        ...p,
+        websiteUrl: p.websiteUrl ? sanitizeExternalUrl(p.websiteUrl, '') : '',
+      }))
+    : INITIAL_CMS_STATE.partners;
+
   return {
     ...INITIAL_CMS_STATE,
-    ...raw,
-    topBar: {
-      ...INITIAL_CMS_STATE.topBar,
-      ...(raw.topBar || {}),
-    },
-    hero: {
-      ...INITIAL_CMS_STATE.hero,
-      ...(raw.hero || {}),
-    },
-    about: {
-      ...INITIAL_CMS_STATE.about,
-      ...(raw.about || {}),
-    },
-    visionMission: {
-      ...INITIAL_CMS_STATE.visionMission,
-      ...(raw.visionMission || {}),
-    },
-    videoProfile: {
-      ...INITIAL_CMS_STATE.videoProfile,
-      ...(raw.videoProfile || {}),
-      playlist: Array.isArray(raw.videoProfile?.playlist)
-        ? raw.videoProfile.playlist
-        : INITIAL_CMS_STATE.videoProfile.playlist,
-    },
-    spmbConfig: {
-      ...INITIAL_CMS_STATE.spmbConfig,
-      ...(raw.spmbConfig || {}),
-      waves: Array.isArray(raw.spmbConfig?.waves)
-        ? raw.spmbConfig.waves
-        : INITIAL_CMS_STATE.spmbConfig.waves,
-    },
-    schoolIdentity: {
-      ...INITIAL_CMS_STATE.schoolIdentity,
-      ...(raw.schoolIdentity || {}),
-    },
-    contact: {
-      ...INITIAL_CMS_STATE.contact,
-      ...(raw.contact || {}),
-    },
+    ...cleanRaw,
+    topBar: mergedTopBar,
+    hero: mergedHero,
+    about: mergedAbout,
+    visionMission: mergedVision,
+    videoProfile: mergedVideo,
+    spmbConfig: mergedSpmbConfig,
+    schoolIdentity: mergedIdentity,
+    contact: mergedContact,
     footer: {
       ...INITIAL_CMS_STATE.footer,
-      ...(raw.footer || {}),
+      ...(cleanRaw.footer || {}),
     },
-    sectionHeadings: {
-      ...INITIAL_CMS_STATE.sectionHeadings,
-      ...(raw.sectionHeadings || {}),
-    },
-    seo: {
-      ...INITIAL_CMS_STATE.seo,
-      ...(raw.seo || {}),
-    },
-    statistics: Array.isArray(raw.statistics) ? raw.statistics : INITIAL_CMS_STATE.statistics,
-    programs: Array.isArray(raw.programs) ? raw.programs : INITIAL_CMS_STATE.programs,
-    gallery: Array.isArray(raw.gallery) ? raw.gallery : INITIAL_CMS_STATE.gallery,
-    facilities: Array.isArray(raw.facilities) ? raw.facilities : INITIAL_CMS_STATE.facilities,
-    achievements: Array.isArray(raw.achievements)
-      ? raw.achievements
-      : INITIAL_CMS_STATE.achievements,
-    news: Array.isArray(raw.news) ? raw.news : INITIAL_CMS_STATE.news,
-    calendarAgendas: Array.isArray(raw.calendarAgendas)
-      ? raw.calendarAgendas
+    sectionHeadings: mergedHeadings,
+    seo: mergedSeo,
+    statistics: statsList,
+    programs: programsList,
+    gallery: galleryList,
+    facilities: facilitiesList,
+    achievements: achievementsList,
+    news: newsList,
+    calendarAgendas: Array.isArray(cleanRaw.calendarAgendas)
+      ? cleanRaw.calendarAgendas
       : INITIAL_CMS_STATE.calendarAgendas,
-    announcements: Array.isArray(raw.announcements)
-      ? raw.announcements
+    announcements: Array.isArray(cleanRaw.announcements)
+      ? cleanRaw.announcements
       : INITIAL_CMS_STATE.announcements,
-    partners: Array.isArray(raw.partners) ? raw.partners : INITIAL_CMS_STATE.partners,
-    testimonials: Array.isArray(raw.testimonials)
-      ? raw.testimonials
+    partners: partnersList,
+    testimonials: Array.isArray(cleanRaw.testimonials)
+      ? cleanRaw.testimonials
       : INITIAL_CMS_STATE.testimonials,
   };
 }

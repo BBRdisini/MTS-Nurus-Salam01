@@ -13,22 +13,42 @@ import {
   Upload,
 } from 'lucide-react';
 import { SpmbApplicantRecord, useSchool } from '../context/SchoolContext';
-import { SpmbFormInput, validateSpmbForm } from '../utils/schoolLogic';
+import {
+  sanitizeUploadedFileName,
+  SpmbFormInput,
+  validateSpmbForm,
+} from '../utils/schoolLogic';
 
 export const SpmbPage: React.FC = () => {
-  const { cms, spmbList, submitSpmbRegistration, searchPublicSpmbStatus } = useSchool();
+  const {
+    cms,
+    spmbList,
+    loggedInAccount,
+    submitSpmbRegistration,
+    searchPublicSpmbStatus,
+  } = useSchool();
+  const isSpmbStaffSession = Boolean(
+    loggedInAccount &&
+      loggedInAccount.approvalStatus === 'approved' &&
+      (loggedInAccount.role === 'super_admin' ||
+        loggedInAccount.role === 'admin_madrasah' ||
+        loggedInAccount.role === 'panitia_spmb')
+  );
   const [activeTab, setActiveTab] = useState<'form' | 'status' | 'proof'>('form');
   const [submitting, setSubmitting] = useState(false);
   const [searchingStatus, setSearchingStatus] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sessionSubmittedRegs, setSessionSubmittedRegs] = useState<SpmbApplicantRecord[]>(
+    []
+  );
   const [submittedRecord, setSubmittedRecord] = useState<SpmbApplicantRecord | null>(
-    spmbList[0] || null
+    isSpmbStaffSession ? spmbList[0] || null : null
   );
 
   // Status search state
   const [searchQuery, setSearchQuery] = useState('');
   const [searchedRecord, setSearchedRecord] = useState<SpmbApplicantRecord | null>(
-    spmbList[0] || null
+    isSpmbStaffSession ? spmbList[0] || null : null
   );
   const [searchNotFound, setSearchNotFound] = useState(false);
 
@@ -64,7 +84,16 @@ export const SpmbPage: React.FC = () => {
   ) => {
     const file = e.target.files?.[0];
     if (file) {
-      setForm((prev) => ({ ...prev, [field]: file.name }));
+      if (file.size > 10 * 1024 * 1024) {
+        setErrors((prev) => ({
+          ...prev,
+          [field]: 'Ukuran berkas dokumen maksimal 10 MB.',
+        }));
+        e.target.value = '';
+        return;
+      }
+      const safeFileName = sanitizeUploadedFileName(file.name);
+      setForm((prev) => ({ ...prev, [field]: safeFileName }));
       setErrors((prev) => {
         const next = { ...prev };
         delete next[field];
@@ -145,6 +174,10 @@ export const SpmbPage: React.FC = () => {
     setSubmitting(true);
     try {
       const record = await submitSpmbRegistration(form);
+      setSessionSubmittedRegs((prev) => [
+        record,
+        ...prev.filter((item) => item.regNumber !== record.regNumber),
+      ]);
       setSubmittedRecord(record);
       setSearchedRecord(record);
       setActiveTab('proof');
@@ -167,7 +200,7 @@ export const SpmbPage: React.FC = () => {
     e.preventDefault();
     const clean = searchQuery.trim();
     if (!clean) {
-      if (spmbList[0]) {
+      if (isSpmbStaffSession && spmbList[0]) {
         setSearchingStatus(true);
         try {
           const fresh = await searchPublicSpmbStatus(spmbList[0].regNumber);
@@ -179,6 +212,8 @@ export const SpmbPage: React.FC = () => {
         } finally {
           setSearchingStatus(false);
         }
+      } else {
+        showSpmbNotice('Masukkan Nomor Pendaftaran atau NISN untuk melacak status.');
       }
       return;
     }
@@ -973,12 +1008,14 @@ export const SpmbPage: React.FC = () => {
                 </button>
               </form>
 
-              {spmbList.length > 0 && (
+              {(isSpmbStaffSession ? spmbList.length > 0 : sessionSubmittedRegs.length > 0) && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-slate-500 font-semibold">
-                    Pendaftar Terbaru ({Math.min(10, spmbList.length)} dari {spmbList.length}):
+                    {isSpmbStaffSession
+                      ? `Pendaftar Terbaru (${Math.min(10, spmbList.length)} dari ${spmbList.length}):`
+                      : 'Pendaftaran Anda pada Sesi Ini:'}
                   </span>
-                  {spmbList.slice(0, 10).map((item) => (
+                  {(isSpmbStaffSession ? spmbList.slice(0, 10) : sessionSubmittedRegs).map((item) => (
                     <button
                       key={item.id}
                       type="button"
@@ -993,7 +1030,7 @@ export const SpmbPage: React.FC = () => {
                       {item.regNumber} ({item.fullName})
                     </button>
                   ))}
-                  {spmbList.length > 10 && (
+                  {isSpmbStaffSession && spmbList.length > 10 && (
                     <span className="text-[11px] text-slate-500">
                       Gunakan kolom pencarian di atas untuk mencari pendaftar lainnya.
                     </span>

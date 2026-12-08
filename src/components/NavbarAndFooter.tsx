@@ -16,7 +16,11 @@ import {
   YouTubeIcon,
 } from './SocialIcons';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildWhatsappChatUrl, formatIslamicWaTemplate } from '../utils/schoolLogic';
+import {
+  buildWhatsappChatUrl,
+  formatIslamicWaTemplate,
+  sanitizeExternalUrl,
+} from '../utils/schoolLogic';
 
 export const TopAndNavbar: React.FC = () => {
   const { cms, loggedInAccount } = useSchool();
@@ -76,7 +80,10 @@ export const TopAndNavbar: React.FC = () => {
             </span>
             <span aria-hidden="true" className="text-white/30 hidden md:inline">·</span>
             <a
-              href={cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`}
+              href={sanitizeExternalUrl(
+                cms.contact.mapsDirectUrl ||
+                  `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="hidden sm:inline-flex items-center gap-1 text-white/85 hover:text-[#C8A44D] transition-colors"
@@ -89,7 +96,7 @@ export const TopAndNavbar: React.FC = () => {
           <div className="flex items-center gap-3 shrink-0">
             <div className="flex items-center gap-2.5">
               <a
-                href={cms.topBar.instagramUrl}
+                href={sanitizeExternalUrl(cms.topBar.instagramUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Instagram Resmi MTs NU NURUSSALAM KUDUS"
@@ -99,7 +106,7 @@ export const TopAndNavbar: React.FC = () => {
               </a>
               <span aria-hidden="true" className="text-white/30">·</span>
               <a
-                href={cms.topBar.tiktokUrl}
+                href={sanitizeExternalUrl(cms.topBar.tiktokUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="TikTok Resmi MTs NU NURUSSALAM KUDUS"
@@ -109,7 +116,7 @@ export const TopAndNavbar: React.FC = () => {
               </a>
               <span aria-hidden="true" className="text-white/30 hidden sm:inline">·</span>
               <a
-                href={cms.topBar.facebookUrl}
+                href={sanitizeExternalUrl(cms.topBar.facebookUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Facebook Resmi MTs NU NURUSSALAM KUDUS"
@@ -119,7 +126,7 @@ export const TopAndNavbar: React.FC = () => {
               </a>
               <span aria-hidden="true" className="text-white/30 hidden sm:inline">·</span>
               <a
-                href={cms.topBar.youtubeUrl}
+                href={sanitizeExternalUrl(cms.topBar.youtubeUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="YouTube Resmi MTs NU NURUSSALAM KUDUS"
@@ -378,7 +385,7 @@ export const TopAndNavbar: React.FC = () => {
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex-1 text-center py-2.5 text-xs font-semibold text-[#102B3F] border border-slate-300 rounded-lg"
               >
-                Login Portal &amp; CMS
+                Login Portal Madrasah
               </Link>
               <Link
                 to="/spmb"
@@ -457,7 +464,7 @@ export const FooterAndFloatingWA: React.FC = () => {
                 </li>
                 <li>
                   <Link to="/portal" className="hover:text-[#C8A44D] transition-colors">
-                    Dashboard CMS &amp; Media Library
+                    Portal Guru, Siswa &amp; Wali Murid
                   </Link>
                 </li>
               </ul>
@@ -474,7 +481,10 @@ export const FooterAndFloatingWA: React.FC = () => {
                   WhatsApp Resmi: {cms.topBar.whatsappDisplay}
                 </p>
                 <a
-                  href={cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`}
+                  href={sanitizeExternalUrl(
+                    cms.contact.mapsDirectUrl ||
+                      `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-xs text-[#C8A44D] hover:underline"
@@ -495,7 +505,7 @@ export const FooterAndFloatingWA: React.FC = () => {
               </h3>
               <div className="flex flex-wrap gap-2 text-xs">
                 <a
-                  href={cms.topBar.instagramUrl}
+                  href={sanitizeExternalUrl(cms.topBar.instagramUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
@@ -503,7 +513,7 @@ export const FooterAndFloatingWA: React.FC = () => {
                   Instagram
                 </a>
                 <a
-                  href={cms.topBar.tiktokUrl}
+                  href={sanitizeExternalUrl(cms.topBar.tiktokUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
@@ -511,7 +521,7 @@ export const FooterAndFloatingWA: React.FC = () => {
                   TikTok
                 </a>
                 <a
-                  href={cms.topBar.facebookUrl}
+                  href={sanitizeExternalUrl(cms.topBar.facebookUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
@@ -519,7 +529,7 @@ export const FooterAndFloatingWA: React.FC = () => {
                   Facebook
                 </a>
                 <a
-                  href={cms.topBar.youtubeUrl}
+                  href={sanitizeExternalUrl(cms.topBar.youtubeUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 transition-colors"
@@ -558,7 +568,7 @@ export const FooterAndFloatingWA: React.FC = () => {
         >
           {cms.topBar.tiktokUrl?.trim() && (
             <a
-              href={cms.topBar.tiktokUrl}
+              href={sanitizeExternalUrl(cms.topBar.tiktokUrl)}
               target="_blank"
               rel="noopener noreferrer"
               title="TikTok Resmi MTs NU NURUSSALAM KUDUS"
@@ -574,7 +584,7 @@ export const FooterAndFloatingWA: React.FC = () => {
 
           {cms.topBar.instagramUrl?.trim() && (
             <a
-              href={cms.topBar.instagramUrl}
+              href={sanitizeExternalUrl(cms.topBar.instagramUrl)}
               target="_blank"
               rel="noopener noreferrer"
               title="Instagram Resmi MTs NU NURUSSALAM KUDUS"
@@ -590,7 +600,7 @@ export const FooterAndFloatingWA: React.FC = () => {
 
           {cms.topBar.facebookUrl?.trim() && (
             <a
-              href={cms.topBar.facebookUrl}
+              href={sanitizeExternalUrl(cms.topBar.facebookUrl)}
               target="_blank"
               rel="noopener noreferrer"
               title="Facebook Resmi MTs NU NURUSSALAM KUDUS"
@@ -606,7 +616,7 @@ export const FooterAndFloatingWA: React.FC = () => {
 
           {cms.topBar.youtubeUrl?.trim() && (
             <a
-              href={cms.topBar.youtubeUrl}
+              href={sanitizeExternalUrl(cms.topBar.youtubeUrl)}
               target="_blank"
               rel="noopener noreferrer"
               title="YouTube Resmi MTs NU NURUSSALAM KUDUS"

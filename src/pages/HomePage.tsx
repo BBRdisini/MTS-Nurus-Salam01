@@ -37,6 +37,8 @@ import {
   buildWhatsappChatUrl,
   formatIslamicWaTemplate,
   parseVideoSource,
+  sanitizeExternalUrl,
+  sanitizeMediaUrl,
 } from '../utils/schoolLogic';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -47,8 +49,9 @@ export const ResilientImage: React.FC<{
   className?: string;
 }> = ({ src, alt, className = '' }) => {
   const [failed, setFailed] = useState(false);
+  const safeSrc = sanitizeMediaUrl(src, '');
 
-  if (failed || !src) {
+  if (failed || !safeSrc) {
     return (
       <div
         className={`bg-gradient-to-br from-[#064D32] to-[#102B3F] text-white flex flex-col items-center justify-center p-6 text-center ${className}`}
@@ -61,7 +64,7 @@ export const ResilientImage: React.FC<{
 
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
@@ -413,7 +416,7 @@ export const HomePage: React.FC = () => {
                   <div>
                     <span className="text-xs text-slate-500 block">NPSN</span>
                     <a
-                      href={cms.schoolIdentity.npsnReferenceUrl}
+                      href={sanitizeExternalUrl(cms.schoolIdentity.npsnReferenceUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-sm font-extrabold font-mono-tabular text-[#087A48] hover:underline"
@@ -472,10 +475,10 @@ export const HomePage: React.FC = () => {
                 <ArrowRight className="w-4 h-4" />
               </button>
               <Link
-                to="/portal?module=cms&cmsTab=profil_visi"
+                to="/spmb"
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#102B3F] border border-slate-300 hover:bg-white rounded-lg transition-colors"
               >
-                <span>Kelola Profil di CMS</span>
+                <span>Pendaftaran SPMB 2027/2028</span>
               </Link>
             </div>
           </div>
@@ -497,12 +500,6 @@ export const HomePage: React.FC = () => {
                 {cms.visionMission.visionTitle}
               </h2>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=profil_visi"
-              className="text-xs font-semibold text-[#087A48] hover:underline whitespace-nowrap"
-            >
-              Ubah Visi &amp; Misi di Dashboard CMS →
-            </Link>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -518,7 +515,7 @@ export const HomePage: React.FC = () => {
                 </p>
               </div>
               <p className="mt-6 pt-4 border-t border-white/15 text-xs text-[#C8A44D]">
-                Dapat disesuaikan dengan dokumen resmi madrasah melalui CMS Admin.
+                Landasan pendidikan resmi {cms.schoolIdentity.schoolName} · Gebog, Kudus.
               </p>
             </div>
 
@@ -560,12 +557,6 @@ export const HomePage: React.FC = () => {
                 {cms.sectionHeadings.partnersTitle}
               </h2>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=mitra_prestasi"
-              className="text-xs font-semibold text-[#087A48] hover:underline"
-            >
-              Kelola Mitra Resmi di CMS →
-            </Link>
           </div>
 
           {cms.partners.filter((p) => p.isVisible).length > 0 ? (
@@ -573,40 +564,38 @@ export const HomePage: React.FC = () => {
               {cms.partners
                 .filter((p) => p.isVisible)
                 .sort((a, b) => a.orderIndex - b.orderIndex)
-                .map((partner) => (
-                  <a
-                    key={partner.id}
-                    href={partner.websiteUrl || '#mitra'}
-                    target={partner.websiteUrl ? '_blank' : undefined}
-                    rel="noopener noreferrer"
-                    className="p-5 rounded-xl border border-slate-200 bg-[#F5F7F5] hover:bg-white transition-colors flex flex-col justify-between"
-                  >
-                    <div className="text-sm font-bold text-[#102B3F]">
-                      {partner.name}
-                    </div>
-                    <p className="text-xs text-slate-600 mt-1">{partner.description}</p>
-                    <span className="mt-3 text-[11px] text-[#087A48] font-medium">
-                      {partner.category}
-                    </span>
-                  </a>
-                ))}
+                .map((partner) => {
+                  const safePartnerUrl = sanitizeExternalUrl(partner.websiteUrl, '#mitra');
+                  const hasExternalUrl = safePartnerUrl !== '#mitra';
+                  return (
+                    <a
+                      key={partner.id}
+                      href={safePartnerUrl}
+                      target={hasExternalUrl ? '_blank' : undefined}
+                      rel="noopener noreferrer"
+                      className="p-5 rounded-xl border border-slate-200 bg-[#F5F7F5] hover:bg-white transition-colors flex flex-col justify-between"
+                    >
+                      <div className="text-sm font-bold text-[#102B3F]">
+                        {partner.name}
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">{partner.description}</p>
+                      <span className="mt-3 text-[11px] text-[#087A48] font-medium">
+                        {partner.category}
+                      </span>
+                    </a>
+                  );
+                })}
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-[#F5F7F5] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="rounded-xl border border-slate-200 bg-[#F5F7F5] p-6">
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#102B3F]">
-                  Ruang Showcase Mitra &amp; Kerja Sama Resmi {cms.schoolIdentity.schoolName}
+                  Jejaring Kemitraan Lembaga &amp; Masyarakat {cms.schoolIdentity.schoolName}
                 </p>
-                <p className="text-xs text-slate-600">
-                  Data mitra ditampilkan hanya setelah dikonfirmasi dan diunggah oleh Admin Madrasah melalui modul CMS (nama mitra, logo, kategori, dan tautan resmi).
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {cms.schoolIdentity.schoolName} terbuka dalam menjalin kolaborasi pendidikan, keagamaan, dan penguatan literasi teknologi bersama lembaga pendidikan, pesantren, serta instansi masyarakat di Kabupaten Kudus.
                 </p>
               </div>
-              <Link
-                to="/portal?module=cms&cmsTab=mitra_prestasi"
-                className="px-4 py-2 text-xs font-semibold text-[#087A48] border border-[#087A48]/30 rounded-lg hover:bg-[#087A48] hover:text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                Tambah Mitra di CMS
-              </Link>
             </div>
           )}
         </div>
@@ -642,7 +631,7 @@ export const HomePage: React.FC = () => {
                 </p>
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <a
-                    href={cms.videoProfile.youtubeChannelUrl}
+                    href={sanitizeExternalUrl(cms.videoProfile.youtubeChannelUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors"
@@ -651,7 +640,7 @@ export const HomePage: React.FC = () => {
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                   <Link
-                    to="/portal?module=cms&cmsTab=video"
+                    to="/spmb"
                     className="px-4 py-2.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-white transition-colors"
                   >
                     {cms.videoProfile.secondaryCtaText}
@@ -703,6 +692,8 @@ export const HomePage: React.FC = () => {
                       title={activeTitle}
                       className="w-full h-full"
                       loading="lazy"
+                      sandbox="allow-scripts allow-same-origin allow-presentation"
+                      referrerPolicy="no-referrer-when-downgrade"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
                     />
@@ -929,12 +920,6 @@ export const HomePage: React.FC = () => {
                     Program Berikutnya →
                   </button>
                 </div>
-                <Link
-                  to="/portal?module=cms&cmsTab=program_fasilitas"
-                  className="text-xs font-semibold text-[#102B3F] hover:text-[#087A48]"
-                >
-                  Kelola Rincian Program di CMS →
-                </Link>
               </div>
             </div>
           )}
@@ -1048,12 +1033,6 @@ export const HomePage: React.FC = () => {
                 />
               ))}
             </div>
-            <Link
-              to="/portal?module=media"
-              className="text-xs font-semibold text-[#087A48] hover:underline"
-            >
-              Unggah Foto Baru di Media Library →
-            </Link>
           </div>
         </div>
       </section>
@@ -1076,12 +1055,6 @@ export const HomePage: React.FC = () => {
                 {cms.sectionHeadings.facilitiesSubtitle}
               </p>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=program_fasilitas"
-              className="text-xs font-semibold text-[#087A48] hover:underline whitespace-nowrap"
-            >
-              Tambah Fasilitas di CMS →
-            </Link>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -1155,12 +1128,6 @@ export const HomePage: React.FC = () => {
               {cms.sectionHeadings.achievementsTitle}
             </h2>
           </div>
-          <Link
-            to="/portal?module=cms&cmsTab=mitra_prestasi"
-            className="text-xs font-semibold text-[#087A48] hover:underline"
-          >
-            Input Data Prestasi Resmi di CMS →
-          </Link>
         </div>
 
         {cms.achievements.length > 0 ? (
@@ -1192,25 +1159,19 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div className="bg-white border border-slate-200 rounded-2xl p-8">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2 text-[#087A48] text-xs font-bold">
                 <Award className="w-4 h-4" />
-                <span>Arsip Prestasi Resmi Terhubung Cloud Firestore</span>
+                <span>Arsip Prestasi Peserta Didik</span>
               </div>
               <h3 className="text-base font-bold text-[#102B3F]">
-                Belum Ada Data Prestasi Siswa yang Dipublikasikan
+                Dokumentasi Prestasi Akademik, Tahfidz, dan Kompetisi Madrasah
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Sesuai kebijakan keabsahan data madrasah, halaman ini tidak menampilkan data prestasi fiktif. Admin Madrasah dapat menambahkan dokumentasi kejuaraan beserta tingkat lomba dan tahun melalui Dashboard CMS.
+                Catatan pencapaian dan penghargaan peserta didik {cms.schoolIdentity.schoolName} pada berbagai ajang keagamaan, sains, literasi, dan olahraga ditampilkan secara berkala setelah proses verifikasi madrasah.
               </p>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=mitra_prestasi"
-              className="px-4 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Tambah Prestasi di CMS
-            </Link>
           </div>
         )}
       </section>
@@ -1230,12 +1191,6 @@ export const HomePage: React.FC = () => {
                 {cms.sectionHeadings.newsTitle}
               </h2>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=berita_agenda"
-              className="text-xs font-semibold text-[#087A48] hover:underline"
-            >
-              Kelola Berita &amp; Agenda di CMS →
-            </Link>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -1447,7 +1402,7 @@ export const HomePage: React.FC = () => {
                     ))
                   ) : (
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      Tidak ada agenda tercatat pada tanggal ini. Jadwal resmi diatur Admin melalui CMS.
+                      Belum ada agenda kegiatan madrasah yang terjadwal pada tanggal ini.
                     </p>
                   )}
                 </div>
@@ -1472,12 +1427,6 @@ export const HomePage: React.FC = () => {
                 {cms.sectionHeadings.announcementsTitle}
               </h2>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=berita_agenda"
-              className="text-xs font-semibold text-[#087A48] hover:underline"
-            >
-              Kelola Pengumuman di CMS →
-            </Link>
           </div>
 
           <div className="space-y-4">
@@ -1606,12 +1555,6 @@ export const HomePage: React.FC = () => {
               {cms.sectionHeadings.testimonialsTitle}
             </h2>
           </div>
-          <Link
-            to="/portal?module=cms&cmsTab=mitra_prestasi"
-            className="text-xs font-semibold text-[#087A48] hover:underline"
-          >
-            Input Testimoni Terverifikasi di CMS →
-          </Link>
         </div>
 
         {cms.testimonials.length > 0 ? (
@@ -1635,21 +1578,15 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6">
             <div className="space-y-1">
               <p className="text-sm font-bold text-[#102B3F]">
-                Belum Ada Testimoni yang Dipublikasikan
+                Suara Keluarga Besar Madrasah
               </p>
-              <p className="text-xs text-slate-600">
-                Untuk menjaga keaslian informasi publik, testimoni hanya ditampilkan apabila telah diinput dan diverifikasi oleh Admin Madrasah melalui CMS.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Testimoni dan kesan resmi dari peserta didik, alumni, serta wali murid {cms.schoolIdentity.schoolName} ditampilkan setelah terverifikasi oleh pihak madrasah.
               </p>
             </div>
-            <Link
-              to="/portal?module=cms&cmsTab=mitra_prestasi"
-              className="px-4 py-2 text-xs font-semibold text-[#087A48] border border-[#087A48]/30 rounded-lg hover:bg-[#087A48] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Tambah Testimoni di CMS
-            </Link>
           </div>
         )}
       </section>
@@ -1670,7 +1607,10 @@ export const HomePage: React.FC = () => {
               </h2>
             </div>
             <a
-              href={cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`}
+              href={sanitizeExternalUrl(
+                cms.contact.mapsDirectUrl ||
+                  `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0"
@@ -1694,7 +1634,10 @@ export const HomePage: React.FC = () => {
                     NPSN: {cms.schoolIdentity.npsn} · Akreditasi: {cms.schoolIdentity.accreditation} · Status: {cms.schoolIdentity.schoolStatus} · Bentuk: {cms.schoolIdentity.educationLevel}
                   </p>
                   <a
-                    href={cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`}
+                    href={sanitizeExternalUrl(
+                      cms.contact.mapsDirectUrl ||
+                        `https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}`
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#087A48] hover:underline mt-2"
@@ -1732,7 +1675,7 @@ export const HomePage: React.FC = () => {
                   </h3>
                   <div className="grid grid-cols-2 gap-2.5 mt-2 text-xs font-semibold">
                     <a
-                      href={cms.topBar.instagramUrl}
+                      href={sanitizeExternalUrl(cms.topBar.instagramUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#087A48] text-[#102B3F] flex items-center justify-between"
@@ -1741,7 +1684,7 @@ export const HomePage: React.FC = () => {
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                     </a>
                     <a
-                      href={cms.topBar.tiktokUrl}
+                      href={sanitizeExternalUrl(cms.topBar.tiktokUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#087A48] text-[#102B3F] flex items-center justify-between"
@@ -1750,7 +1693,7 @@ export const HomePage: React.FC = () => {
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                     </a>
                     <a
-                      href={cms.topBar.facebookUrl}
+                      href={sanitizeExternalUrl(cms.topBar.facebookUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#087A48] text-[#102B3F] flex items-center justify-between"
@@ -1759,7 +1702,7 @@ export const HomePage: React.FC = () => {
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                     </a>
                     <a
-                      href={cms.topBar.youtubeUrl}
+                      href={sanitizeExternalUrl(cms.topBar.youtubeUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#087A48] text-[#102B3F] flex items-center justify-between"
@@ -1784,6 +1727,7 @@ export const HomePage: React.FC = () => {
                 src={`https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}&output=embed`}
                 className="w-full h-full min-h-[340px]"
                 loading="lazy"
+                sandbox="allow-scripts allow-same-origin"
                 referrerPolicy="no-referrer-when-downgrade"
               />
             </div>
@@ -2025,7 +1969,7 @@ export const HomePage: React.FC = () => {
               </button>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Tonton dokumentasi kegiatan dan video profil resmi melalui kanal YouTube MTs NU NURUSSALAM KUDUS. Admin Madrasah juga dapat memasukkan URL embed video spesifik melalui menu CMS.
+              Tonton dokumentasi kegiatan dan video profil resmi melalui kanal YouTube MTs NU NURUSSALAM KUDUS.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -2036,7 +1980,7 @@ export const HomePage: React.FC = () => {
                 Tutup
               </button>
               <a
-                href={cms.videoProfile.youtubeChannelUrl}
+                href={sanitizeExternalUrl(cms.videoProfile.youtubeChannelUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg"

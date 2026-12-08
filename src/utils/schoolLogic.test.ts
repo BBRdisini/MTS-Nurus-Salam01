@@ -724,3 +724,132 @@ test('isSyntheticDummySpmbRecord detects only synthetic test/seed SPMB entries a
   assert.equal(cleaned[0].regNumber, 'SPMB-2027-1088-002');
 });
 
+test('URL, media, and filename sanitizers block dangerous schemes and path traversal payloads', async () => {
+  const {
+    sanitizeExternalUrl,
+    sanitizeMediaUrl,
+    sanitizeUploadedFileName,
+    parseVideoSource,
+  } = await import('./schoolLogic');
+
+  assert.equal(sanitizeExternalUrl('javascript:alert(1)', '#'), '#');
+  assert.equal(sanitizeExternalUrl('vbscript:msgbox(1)', '#'), '#');
+  assert.equal(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>', '#'), '#');
+  assert.equal(sanitizeExternalUrl('https://wa.me/6282326110578'), 'https://wa.me/6282326110578');
+  assert.equal(sanitizeExternalUrl('/spmb'), '/spmb');
+
+  assert.equal(sanitizeMediaUrl('javascript:alert(1)', ''), '');
+  assert.equal(sanitizeMediaUrl('data:image/svg+xml;base64,PHN2Zz4=', ''), '');
+  assert.ok(sanitizeMediaUrl('data:image/png;base64,iVBORw0KGgo=', '').startsWith('data:image/png;base64,'));
+  assert.equal(sanitizeMediaUrl('/assets/madrasah-1-gedung.png'), '/assets/madrasah-1-gedung.png');
+
+  assert.equal(parseVideoSource('javascript:alert(1)').kind, 'empty');
+  assert.equal(parseVideoSource('https://evil.example/embed/attack').isEmbeddable, false);
+  assert.notEqual(parseVideoSource('https://evil.example/embed/attack').kind, 'iframe_embed');
+  assert.equal(parseVideoSource('https://www.youtube.com/watch?v=invalid<script>').isEmbeddable, false);
+
+  const safeName = sanitizeUploadedFileName('../../etc/passwd\u0000kk.pdf');
+  assert.ok(!safeName.includes('..'));
+  assert.ok(!safeName.includes('/'));
+  assert.ok(!safeName.includes('\u0000'));
+});
+
+test('safeJsonParse, neutralizeSpreadsheetCell, validateAccountRegistration, and JSON export redaction enforce security boundaries', async () => {
+  const {
+    DEFAULT_SITE_MAINTENANCE,
+    safeJsonParse,
+    neutralizeSpreadsheetCell,
+    validateAccountRegistration,
+    redactAccountSecretsForExport,
+    buildSuperAdminJsonBundle,
+  } = await import('./schoolLogic');
+
+  const parsedProto = safeJsonParse<Record<string, unknown>>(
+    '{"name":"ok","__proto__":{"polluted":true},"constructor":{"bad":1},"nested":{"prototype":"x"}}',
+    {}
+  );
+  assert.equal(parsedProto.name, 'ok');
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsedProto, 'constructor'), false);
+
+  assert.equal(neutralizeSpreadsheetCell('=CMD("calc")'), '\'=CMD("calc")');
+  assert.equal(neutralizeSpreadsheetCell('+1+1'), '\'+1+1');
+  assert.equal(neutralizeSpreadsheetCell('@SUM(A1:A2)'), '\'@SUM(A1:A2)');
+  assert.equal(neutralizeSpreadsheetCell('Muhammad Raffa'), 'Muhammad Raffa');
+
+  const privilegedAttempt = validateAccountRegistration(
+    {
+      fullName: 'Penyerang Uji',
+      username: 'attacker1',
+      email: 'attacker@example.com',
+      whatsapp: '08123456789',
+      password: 'Password123',
+      role: 'admin_madrasah',
+    },
+    { isPublicRegistration: true }
+  );
+  assert.equal(privilegedAttempt.valid, false);
+  assert.ok(privilegedAttempt.errors.role);
+
+  const redacted = redactAccountSecretsForExport([
+    { id: 'acc-1', username: 'guru1', password: 'SecretPassword123' },
+  ]) as Array<{ password: string }>;
+  assert.equal(redacted[0].password, '••••••••');
+
+  const bundle = buildSuperAdminJsonBundle({
+    scope: 'accounts_and_logs',
+    siteControl: DEFAULT_SITE_MAINTENANCE,
+    cms: {},
+    accounts: [{ id: 'acc-1', username: 'guru1', password: 'SecretPassword123' }],
+    loginActivities: [],
+    spmbRegistrations: [],
+    students: [],
+    teachers: [],
+    classes: [],
+    subjects: [],
+    grades: [],
+    auditLogs: [],
+  });
+  assert.equal((bundle.accounts as Array<{ password: string }>)[0].password, '••••••••');
+});
+
+test('mergeCmsWithDefaults strips legacy CMS scaffolding text and sanitizes unsafe URLs', async () => {
+  const { mergeCmsWithDefaults, INITIAL_CMS_STATE } = await import('../data/initialCmsData');
+
+  assert.equal(
+    /atur di cms|kelola di cms|via cms|cms dinamis/i.test(JSON.stringify(INITIAL_CMS_STATE)),
+    false
+  );
+
+  const merged = mergeCmsWithDefaults({
+    topBar: {
+      ...INITIAL_CMS_STATE.topBar,
+      instagramUrl: 'javascript:alert(1)',
+    },
+    hero: {
+      ...INITIAL_CMS_STATE.hero,
+      backgroundImageUrl: 'javascript:alert(2)',
+    },
+    videoProfile: {
+      ...INITIAL_CMS_STATE.videoProfile,
+      overlaySubtitle: 'Atur URL Video di CMS',
+      youtubeChannelUrl: 'javascript:alert(3)',
+    },
+    statistics: [
+      {
+        ...INITIAL_CMS_STATE.statistics[0],
+        placeholderText: 'Diatur via CMS',
+        note: 'Kelola di CMS segera',
+      },
+    ],
+  });
+
+  assert.equal(merged.topBar.instagramUrl, INITIAL_CMS_STATE.topBar.instagramUrl);
+  assert.equal(merged.hero.backgroundImageUrl, INITIAL_CMS_STATE.hero.backgroundImageUrl);
+  assert.equal(merged.videoProfile.overlaySubtitle, INITIAL_CMS_STATE.videoProfile.overlaySubtitle);
+  assert.equal(merged.videoProfile.youtubeChannelUrl, INITIAL_CMS_STATE.videoProfile.youtubeChannelUrl);
+  assert.equal(merged.statistics[0].placeholderText, INITIAL_CMS_STATE.statistics[0].placeholderText);
+  assert.equal(merged.statistics[0].note, INITIAL_CMS_STATE.statistics[0].note);
+});
+
+

@@ -61,11 +61,14 @@ import {
   mergeRemoteAndLocalSpmb,
   NewAccountRegistrationInput,
   ParsedBulkAccountRow,
+  safeJsonParse,
   sanitizePhoneForDb,
   SiteMaintenanceConfig,
   SpmbFormInput,
+  stripDangerousKeys,
   toJakartaIsoDate,
   UserRole,
+  validateAccountRegistration,
 } from '../utils/schoolLogic';
 
 const SPMB_STAFF_SCOPE = 'mts_ns_spmb_staff_2027';
@@ -400,9 +403,9 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const cleanArr = <T extends { id?: string }>(key: string, pred: (item: T) => boolean) => {
           const raw = localStorage.getItem(key);
           if (!raw) return;
-          const parsed = JSON.parse(raw);
+          const parsed = safeJsonParse<unknown>(raw, null);
           if (Array.isArray(parsed)) {
-            localStorage.setItem(key, JSON.stringify(parsed.filter(pred)));
+            localStorage.setItem(key, JSON.stringify((parsed as T[]).filter(pred)));
           }
         };
 
@@ -429,8 +432,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_cms_v5');
       if (cached) {
-        const parsed = JSON.parse(cached);
-        return mergeCmsWithDefaults(parsed);
+        const parsed = safeJsonParse<Partial<MadrasahCmsState> | null>(cached, null);
+        if (parsed && typeof parsed === 'object') {
+          return mergeCmsWithDefaults(parsed);
+        }
       }
     } catch {
       // ignore storage error
@@ -442,7 +447,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_accounts_v4');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<ManagedUserAccount[] | null>(cached, null);
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map((a: ManagedUserAccount) => ({
             ...a,
@@ -460,7 +465,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
       if (cachedAcc) {
-        return JSON.parse(cachedAcc);
+        return safeJsonParse<ManagedUserAccount | null>(cachedAcc, null);
       }
     } catch {
       // ignore
@@ -474,7 +479,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
       if (cachedAcc) {
-        const parsed = JSON.parse(cachedAcc);
+        const parsed = safeJsonParse<Partial<ManagedUserAccount> | null>(cachedAcc, null);
         if (parsed?.role) return parsed.role as UserRole;
       }
     } catch {
@@ -487,7 +492,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
         if (cachedAcc) {
-          const parsed = JSON.parse(cachedAcc);
+          const parsed = safeJsonParse<Partial<ManagedUserAccount> | null>(cachedAcc, null);
           if (parsed?.approvalStatus) return parsed.approvalStatus as AccountApprovalStatus;
         }
       } catch {
@@ -499,7 +504,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cachedAcc = sessionStorage.getItem('mts_nu_ns_session_v4');
       if (cachedAcc) {
-        const parsed = JSON.parse(cachedAcc);
+        const parsed = safeJsonParse<Partial<ManagedUserAccount> | null>(cachedAcc, null);
         if (parsed?.linkedNisn) return parsed.linkedNisn;
       }
     } catch {
@@ -512,7 +517,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_spmb_v4');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<SpmbApplicantRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return filterOutSyntheticDummySpmb(parsed);
       }
     } catch {
@@ -525,7 +530,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_students_v4');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<StudentRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch {
@@ -537,7 +542,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_teachers_v4');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<TeacherRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch {
@@ -549,7 +554,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_classes_v3');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<ClassRoomRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch {
@@ -561,7 +566,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_subjects_v3');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<SubjectRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch {
@@ -573,7 +578,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_grades_v3');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<StudentGradeRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch {
@@ -587,7 +592,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_site_control_v1');
       if (cached) {
-        return { ...DEFAULT_SITE_MAINTENANCE, ...JSON.parse(cached) };
+        const parsed = safeJsonParse<Partial<SiteMaintenanceConfig> | null>(cached, null);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_SITE_MAINTENANCE, ...parsed };
+        }
       }
     } catch {
       // ignore
@@ -599,7 +607,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const cached = localStorage.getItem('mts_nu_ns_login_logs_v1');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = safeJsonParse<LoginActivityRecord[] | null>(cached, null);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch {
@@ -642,7 +650,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     try {
       if (loggedInAccount) {
-        sessionStorage.setItem('mts_nu_ns_session_v4', JSON.stringify(loggedInAccount));
+        const sanitizedSession = { ...loggedInAccount, password: '' };
+        sessionStorage.setItem('mts_nu_ns_session_v4', JSON.stringify(sanitizedSession));
       } else {
         sessionStorage.removeItem('mts_nu_ns_session_v4');
       }
@@ -736,7 +745,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setFirebaseUser(user);
       setAuthReady(true);
       if (user) {
-        if (user.email === 'kg18rn@gmail.com') {
+        if (user.email === 'kg18rn@gmail.com' && user.emailVerified) {
           setActiveRoleState('super_admin');
           setActiveApprovalStatus('approved');
         } else {
@@ -798,11 +807,12 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (snap.exists()) {
           const data = snap.data();
           if (data?.payloadJson) {
-            try {
-              const parsed = JSON.parse(data.payloadJson);
+            const parsed = safeJsonParse<Partial<MadrasahCmsState> | null>(
+              data.payloadJson,
+              null
+            );
+            if (parsed && typeof parsed === 'object') {
               setCms((prev) => mergeCmsWithDefaults({ ...prev, ...parsed }));
-            } catch {
-              // ignore malformed JSON
             }
           }
         }
@@ -824,11 +834,12 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (snap.exists()) {
           const data = snap.data();
           if (data?.payloadJson) {
-            try {
-              const parsed = JSON.parse(data.payloadJson);
+            const parsed = safeJsonParse<Partial<SiteMaintenanceConfig> | null>(
+              data.payloadJson,
+              null
+            );
+            if (parsed && typeof parsed === 'object') {
               setSiteControl((prev) => ({ ...prev, ...parsed }));
-            } catch {
-              // ignore malformed JSON
             }
           }
         }
@@ -1127,15 +1138,13 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       docs.forEach((d) => {
         const raw = d.data();
-        try {
-          const parsed = JSON.parse(raw.detailsJson || '{}');
-          if (raw.recordType === 'student') remoteStudents.push({ ...parsed, id: d.id });
-          else if (raw.recordType === 'teacher') remoteTeachers.push({ ...parsed, id: d.id });
-          else if (raw.recordType === 'class') remoteClasses.push({ ...parsed, id: d.id });
-          else if (raw.recordType === 'subject') remoteSubjects.push({ ...parsed, id: d.id });
-          else if (raw.recordType === 'grade') remoteGrades.push({ ...parsed, id: d.id });
-        } catch {
-          // ignore malformed JSON
+        const parsed = safeJsonParse<Record<string, unknown>>(raw.detailsJson, {});
+        if (parsed && typeof parsed === 'object') {
+          if (raw.recordType === 'student') remoteStudents.push({ ...(parsed as unknown as StudentRecord), id: d.id });
+          else if (raw.recordType === 'teacher') remoteTeachers.push({ ...(parsed as unknown as TeacherRecord), id: d.id });
+          else if (raw.recordType === 'class') remoteClasses.push({ ...(parsed as unknown as ClassRoomRecord), id: d.id });
+          else if (raw.recordType === 'subject') remoteSubjects.push({ ...(parsed as unknown as SubjectRecord), id: d.id });
+          else if (raw.recordType === 'grade') remoteGrades.push({ ...(parsed as unknown as StudentGradeRecord), id: d.id });
         }
       });
 
@@ -1615,6 +1624,16 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const registerNewAccount: SchoolContextValue['registerNewAccount'] = (input) => {
+    const publicValidation = validateAccountRegistration(input, { isPublicRegistration: true });
+    if (!publicValidation.valid) {
+      return {
+        ok: false,
+        message:
+          Object.values(publicValidation.errors)[0] ||
+          'Pendaftaran akun baru hanya diizinkan untuk peran Wali Murid, Siswa, atau Guru.',
+      };
+    }
+
     const cleanUser = input.username.trim().toLowerCase();
     const cleanEmail = input.email.trim().toLowerCase();
 
@@ -1860,7 +1879,10 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const createApprovedAccountByAdmin: SchoolContextValue['createApprovedAccountByAdmin'] = (
     input
   ) => {
-    if (activeRole !== 'super_admin' && activeRole !== 'admin_madrasah') {
+    if (
+      activeApprovalStatus !== 'approved' ||
+      (activeRole !== 'super_admin' && activeRole !== 'admin_madrasah')
+    ) {
       return {
         ok: false,
         message: 'Hanya Super Admin dan Admin Madrasah yang dapat membuat akun langsung.',
@@ -1940,67 +1962,104 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const signInWithGoogle = async (): Promise<{ ok: boolean; message: string }> => {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
-      if (cred.user) {
-        const isSuper = cred.user.email === 'kg18rn@gmail.com';
-        const assignedRole: UserRole = isSuper ? 'super_admin' : 'wali_murid';
-        setActiveRole(assignedRole);
+      if (!cred.user) {
+        return {
+          ok: false,
+          message: 'Otentikasi Google tidak mengembalikan profil pengguna.',
+        };
+      }
+
+      const email = (cred.user.email || '').trim().toLowerCase();
+      const isSuper = email === 'kg18rn@gmail.com' && Boolean(cred.user.emailVerified);
+
+      if (isSuper) {
+        const superAcc = userAccounts.find((a) => a.role === 'super_admin') || INITIAL_USER_ACCOUNTS[0];
+        setLoggedInAccount(superAcc);
+        setActiveRoleState('super_admin');
+        setActiveApprovalStatus('approved');
         appendLoginActivity({
           identifierUsed: cred.user.email || cred.user.uid,
-          matchedUsername: cred.user.email || undefined,
-          matchedFullName: cred.user.displayName || undefined,
-          role: assignedRole,
+          matchedAccountId: superAcc.id,
+          matchedUsername: superAcc.username,
+          matchedFullName: superAcc.fullName,
+          role: 'super_admin',
           status: 'success',
           method: 'Google Auth',
-          reason: 'Login berhasil menggunakan Google Authentication.',
+          reason: 'Login Super Admin terverifikasi via Google Authentication.',
         });
         appendAuditLog(
           'AUTH_GOOGLE_LOGIN',
           cred.user.uid,
-          `Login Google berhasil sebagai ${cred.user.email} (${assignedRole}).`,
+          `Login Google berhasil sebagai ${cred.user.email} (SUPER_ADMIN).`,
           'RBAC Auth'
         );
         return {
           ok: true,
-          message: `Login Google berhasil sebagai ${cred.user.email} (${assignedRole.toUpperCase()}).`,
+          message: `Login Google berhasil sebagai ${cred.user.email} (SUPER_ADMIN).`,
         };
       }
-    } catch (err) {
-      console.warn('Google sign-in popup dismissed or restricted in preview iframe:', err);
-    }
 
-    // Resilient fallback when third-party popup is blocked in preview iframe
-    const fallbackAdmin =
-      userAccounts.find((a) => a.role === 'super_admin') || userAccounts[0];
-    if (fallbackAdmin) {
-      setLoggedInAccount(fallbackAdmin);
-      setActiveRoleState(fallbackAdmin.role);
-      setActiveApprovalStatus('approved');
+      const matchedPortalAcc =
+        email && cred.user.emailVerified
+          ? userAccounts.find(
+              (a) =>
+                a.email.trim().toLowerCase() === email &&
+                a.approvalStatus === 'approved' &&
+                a.role !== 'super_admin'
+            )
+          : undefined;
+
+      if (matchedPortalAcc) {
+        setLoggedInAccount(matchedPortalAcc);
+        setActiveRoleState(matchedPortalAcc.role);
+        setActiveApprovalStatus(matchedPortalAcc.approvalStatus);
+        if (matchedPortalAcc.linkedNisn) {
+          setVerifiedChildNisn(matchedPortalAcc.linkedNisn);
+        }
+        appendLoginActivity({
+          identifierUsed: cred.user.email || cred.user.uid,
+          matchedAccountId: matchedPortalAcc.id,
+          matchedUsername: matchedPortalAcc.username,
+          matchedFullName: matchedPortalAcc.fullName,
+          role: matchedPortalAcc.role,
+          status: 'success',
+          method: 'Google Auth',
+          reason: 'Login Google cocok dengan akun portal terdaftar & disetujui.',
+        });
+        appendAuditLog(
+          'AUTH_GOOGLE_LOGIN',
+          cred.user.uid,
+          `Login Google berhasil sebagai ${matchedPortalAcc.username} (${matchedPortalAcc.role}).`,
+          'RBAC Auth'
+        );
+        return {
+          ok: true,
+          message: `Login Google berhasil sebagai ${matchedPortalAcc.fullName} (${matchedPortalAcc.role.toUpperCase()}).`,
+        };
+      }
+
       appendLoginActivity({
-        identifierUsed: fallbackAdmin.email,
-        matchedAccountId: fallbackAdmin.id,
-        matchedUsername: fallbackAdmin.username,
-        matchedFullName: fallbackAdmin.fullName,
-        role: fallbackAdmin.role,
-        status: 'success',
+        identifierUsed: cred.user.email || cred.user.uid,
+        matchedUsername: cred.user.email || undefined,
+        matchedFullName: cred.user.displayName || undefined,
+        role: 'wali_murid',
+        status: 'pending_account',
         method: 'Google Auth',
-        reason: 'Sesi Google Workspace diaktifkan untuk Super Admin.',
+        reason: 'Email Google belum terdaftar/disetujui di database akun portal madrasah.',
       });
-      appendAuditLog(
-        'AUTH_GOOGLE_SESSION',
-        fallbackAdmin.username,
-        `Otentikasi Google Workspace diaktifkan untuk ${fallbackAdmin.fullName}.`,
-        'RBAC Auth'
-      );
       return {
-        ok: true,
-        message: `Login Google Auth diaktifkan untuk akun resmi ${fallbackAdmin.fullName}.`,
+        ok: false,
+        message:
+          'Akun Google Anda belum terdaftar atau belum disetujui di Portal Madrasah. Silakan daftar akun atau masuk dengan kredensial resmi.',
+      };
+    } catch (err) {
+      console.warn('Google sign-in popup dismissed or blocked:', err);
+      return {
+        ok: false,
+        message:
+          'Popup Google Auth ditutup atau diblokir oleh browser. Silakan masuk menggunakan Username/Email dan Password resmi.',
       };
     }
-
-    return {
-      ok: false,
-      message: 'Popup Google Auth diblokir oleh browser. Silakan masuk dengan akun terdaftar.',
-    };
   };
 
   const signOutUser = async () => {
@@ -3232,11 +3291,13 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsCloudSyncing(true);
     const restoredParts: string[] = [];
 
+    const safeParsed = stripDangerousKeys(parsed);
+
     try {
-      if (parsed.siteControl && typeof parsed.siteControl === 'object') {
+      if (safeParsed.siteControl && typeof safeParsed.siteControl === 'object') {
         const nextSiteControl: SiteMaintenanceConfig = {
           ...DEFAULT_SITE_MAINTENANCE,
-          ...(parsed.siteControl as Partial<SiteMaintenanceConfig>),
+          ...(safeParsed.siteControl as Partial<SiteMaintenanceConfig>),
           updatedAt: new Date().toISOString(),
           updatedBy: loggedInAccount?.fullName || 'Super Admin (JSON Import)',
         };
@@ -3255,23 +3316,35 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         restoredParts.push('Status Website');
       }
 
-      if (parsed.cms && typeof parsed.cms === 'object') {
-        await importCmsJson(parsed.cms as MadrasahCmsState);
+      if (safeParsed.cms && typeof safeParsed.cms === 'object') {
+        await importCmsJson(safeParsed.cms as MadrasahCmsState);
         restoredParts.push('CMS Website');
-      } else if (parsed.hero && typeof parsed.hero === 'object') {
-        await importCmsJson(parsed as unknown as MadrasahCmsState);
+      } else if (safeParsed.hero && typeof safeParsed.hero === 'object') {
+        await importCmsJson(safeParsed as unknown as MadrasahCmsState);
         restoredParts.push('CMS Website');
       }
 
-      if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
-        const incoming = parsed.accounts as ManagedUserAccount[];
-        const hasSuperAdmin = incoming.some((a) => a.role === 'super_admin');
-        const fallbackSuper = userAccounts.find((a) => a.role === 'super_admin');
-        const nextAccList =
-          hasSuperAdmin || !fallbackSuper ? incoming : [fallbackSuper, ...incoming];
+      if (Array.isArray(safeParsed.accounts) && safeParsed.accounts.length > 0) {
+        const existingById = new Map(userAccounts.map((a) => [a.id, a]));
+        const incoming = (safeParsed.accounts as ManagedUserAccount[])
+          .filter((a) => a && a.role !== 'super_admin')
+          .map((inc) => {
+            const prevAcc = existingById.get(inc.id);
+            const hasRealPassword =
+              typeof inc.password === 'string' &&
+              inc.password.trim().length >= 6 &&
+              !inc.password.includes('•');
+            return {
+              ...inc,
+              password: hasRealPassword
+                ? inc.password.trim()
+                : prevAcc?.password || 'Nurussalam2027',
+            };
+          });
+        const existingSuper = userAccounts.find((a) => a.role === 'super_admin') || INITIAL_USER_ACCOUNTS[0];
+        const nextAccList = [existingSuper, ...incoming];
         setUserAccounts(nextAccList);
-        const nonSuper = incoming.filter((a) => a.role !== 'super_admin');
-        await batchSyncAccountsToFirestore(nonSuper).catch((err) =>
+        await batchSyncAccountsToFirestore(incoming).catch((err) =>
           console.warn('JSON accounts batch sync notice:', err)
         );
         restoredParts.push(`Akun Portal (${incoming.length})`);

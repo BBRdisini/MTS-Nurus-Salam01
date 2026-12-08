@@ -353,16 +353,19 @@ export const PortalPage: React.FC = () => {
 
   const handleRegisterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const validation = validateAccountRegistration({
-      fullName: regFullName,
-      username: regUsername,
-      email: regEmail,
-      whatsapp: regWhatsapp,
-      password: regPassword,
-      role: regRole,
-      linkedNisn:
-        regRole === 'siswa' || regRole === 'wali_murid' ? regLinkedNisn : undefined,
-    });
+    const validation = validateAccountRegistration(
+      {
+        fullName: regFullName,
+        username: regUsername,
+        email: regEmail,
+        whatsapp: regWhatsapp,
+        password: regPassword,
+        role: regRole,
+        linkedNisn:
+          regRole === 'siswa' || regRole === 'wali_murid' ? regLinkedNisn : undefined,
+      },
+      { isPublicRegistration: true }
+    );
 
     if (!validation.valid) {
       const firstErr = Object.values(validation.errors)[0];
@@ -435,6 +438,11 @@ export const PortalPage: React.FC = () => {
   const handleMediaFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showError('Ukuran file gambar maksimal 5 MB.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -910,15 +918,17 @@ export const PortalPage: React.FC = () => {
                       </label>
                       <select
                         id="reg-role"
-                        value={regRole}
+                        value={
+                          regRole === 'wali_murid' || regRole === 'siswa' || regRole === 'guru'
+                            ? regRole
+                            : 'wali_murid'
+                        }
                         onChange={(e) => setRegRole(e.target.value as UserRole)}
                         className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
                       >
                         <option value="wali_murid">Wali Murid (Orang Tua)</option>
                         <option value="siswa">Siswa</option>
                         <option value="guru">Guru Mata Pelajaran / Wali Kelas</option>
-                        <option value="panitia_spmb">Panitia SPMB</option>
-                        <option value="admin_madrasah">Admin Madrasah</option>
                       </select>
                     </div>
 
@@ -1558,6 +1568,11 @@ export const PortalPage: React.FC = () => {
                                   onChange={(ev) => {
                                     const file = ev.target.files?.[0];
                                     if (!file) return;
+                                    if (file.size > 2 * 1024 * 1024) {
+                                      showError('Ukuran file CSV/JSON impor massal maksimal 2 MB.');
+                                      ev.target.value = '';
+                                      return;
+                                    }
                                     const reader = new FileReader();
                                     reader.onload = () => {
                                       if (typeof reader.result === 'string') {

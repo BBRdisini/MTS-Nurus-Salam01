@@ -164,7 +164,10 @@ export function validateSpmbForm(input: SpmbFormInput): ValidationResult {
  * Validates new account registration inputs before creating a pending account.
  * Requires an active WhatsApp number so Guru and Admin can contact the user directly.
  */
-export function validateAccountRegistration(input: NewAccountRegistrationInput): ValidationResult {
+export function validateAccountRegistration(
+  input: NewAccountRegistrationInput,
+  options?: { isPublicRegistration?: boolean }
+): ValidationResult {
   const errors: Record<string, string> = {};
 
   const fullName = input.fullName.trim();
@@ -192,16 +195,20 @@ export function validateAccountRegistration(input: NewAccountRegistrationInput):
     errors.password = 'Password wajib minimal 6 karakter.';
   }
 
-  const allowedRoles: UserRole[] = [
-    'super_admin',
-    'admin_madrasah',
-    'panitia_spmb',
-    'guru',
-    'siswa',
-    'wali_murid',
-  ];
+  const allowedRoles: UserRole[] = options?.isPublicRegistration
+    ? ['guru', 'siswa', 'wali_murid']
+    : [
+        'super_admin',
+        'admin_madrasah',
+        'panitia_spmb',
+        'guru',
+        'siswa',
+        'wali_murid',
+      ];
   if (!allowedRoles.includes(input.role)) {
-    errors.role = 'Role akun tidak valid.';
+    errors.role = options?.isPublicRegistration
+      ? 'Pendaftaran mandiri hanya tersedia untuk peran Wali Murid, Siswa, atau Guru.'
+      : 'Role akun tidak valid.';
   }
 
   if ((input.role === 'siswa' || input.role === 'wali_murid') && (!input.linkedNisn || !input.linkedNisn.trim())) {
@@ -212,6 +219,114 @@ export function validateAccountRegistration(input: NewAccountRegistrationInput):
     valid: Object.keys(errors).length === 0,
     errors,
   };
+}
+
+/**
+ * Blocks javascript:, vbscript:, data:text/html and other unsafe URI schemes in external links.
+ */
+export function sanitizeExternalUrl(rawUrl: string | undefined | null, fallback = '#'): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('#') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Validates image/media src values, allowing relative paths, https/http URLs,
+ * and safe raster data:image/* URIs (blocking SVG HTML/script payloads and javascript: URLs).
+ */
+export function sanitizeMediaUrl(rawUrl: string | undefined | null, fallback = ''): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpe?g|webp|gif|avif|bmp);base64,[a-zA-Z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^data:video\/(mp4|webm|ogg);base64,[a-zA-Z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Strips path traversal tokens, control characters, and caps uploaded file names.
+ */
+export function sanitizeUploadedFileName(rawName: string | undefined | null, maxLen = 120): string {
+  const cleaned = (rawName || '')
+    .replace(/[/\\]/g, '_')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\.\.+/g, '.')
+    .trim();
+  return (cleaned || 'berkas').slice(0, maxLen);
+}
+
+const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Recursively clones plain JSON structures while omitting prototype-pollution keys.
+ */
+export function stripDangerousKeys<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripDangerousKeys(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const cleanObj: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_PROTO_KEYS.has(key)) continue;
+      cleanObj[key] = stripDangerousKeys(val);
+    }
+    return cleanObj as T;
+  }
+  return value;
+}
+
+/**
+ * Safely parses JSON while stripping __proto__, constructor, and prototype keys.
+ */
+export function safeJsonParse<T>(rawText: string | null | undefined, fallback: T): T {
+  if (!rawText || typeof rawText !== 'string') return fallback;
+  try {
+    const parsed = JSON.parse(rawText, (key, val) =>
+      FORBIDDEN_PROTO_KEYS.has(key) ? undefined : val
+    );
+    return (parsed === undefined ? fallback : stripDangerousKeys(parsed)) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Neutralizes spreadsheet/CSV formula injection prefixes (=, +, -, @, Tab, CR).
+ */
+export function neutralizeSpreadsheetCell(value: string | number | null | undefined): string | number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const text = value == null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) {
+    return `'${text}`;
+  }
+  return text;
 }
 
 /**
@@ -574,8 +689,21 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
     };
   }
 
-  // Direct uploaded or encoded video file
-  if (/^data:video\//i.test(trimmed) || /^blob:/i.test(trimmed)) {
+  // Reject dangerous URI schemes immediately
+  if (/^(javascript|vbscript|data:text\/html):/i.test(trimmed)) {
+    return {
+      kind: 'empty',
+      playableUrl: '',
+      providerLabel: 'URL video tidak valid / ditolak demi keamanan',
+      isEmbeddable: false,
+    };
+  }
+
+  // Direct uploaded or encoded video file (allow only video mime types and blob URLs)
+  if (
+    /^data:video\/(mp4|webm|ogg);base64,/i.test(trimmed) ||
+    /^blob:https?:\/\//i.test(trimmed)
+  ) {
     return {
       kind: 'direct_video',
       playableUrl: trimmed,
@@ -585,9 +713,27 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
   }
 
   // Try parsing as URL (allow missing protocol like youtube.com/... or youtu.be/...)
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  if (hasScheme && !/^https?:/i.test(trimmed)) {
+    return {
+      kind: 'empty',
+      playableUrl: '',
+      providerLabel: 'Skema URL video harus HTTP atau HTTPS',
+      isEmbeddable: false,
+    };
+  }
   const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return {
+        kind: 'empty',
+        playableUrl: '',
+        providerLabel: 'Skema URL video harus HTTP atau HTTPS',
+        isEmbeddable: false,
+      };
+    }
+
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
     const pathParts = parsed.pathname.split('/').filter(Boolean);
 
@@ -595,14 +741,14 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
     if (/\.(mp4|webm|ogg|m4v)$/i.test(parsed.pathname)) {
       return {
         kind: 'direct_video',
-        playableUrl: candidate,
+        playableUrl: parsed.toString(),
         providerLabel: 'Video MP4 / WebM Langsung',
         isEmbeddable: true,
       };
     }
 
     // youtu.be/<id>
-    if (host === 'youtu.be' && pathParts[0]) {
+    if (host === 'youtu.be' && pathParts[0] && /^[a-zA-Z0-9_-]{6,24}$/.test(pathParts[0])) {
       const videoId = pathParts[0];
       return {
         kind: 'iframe_embed',
@@ -632,7 +778,7 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
         videoId = pathParts[1] || '';
       }
 
-      if (videoId) {
+      if (videoId && /^[a-zA-Z0-9_-]{6,24}$/.test(videoId)) {
         const cleanHost =
           host === 'youtube-nocookie.com' ? 'www.youtube-nocookie.com' : 'www.youtube.com';
         return {
@@ -646,7 +792,7 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
     }
 
     // Vimeo: vimeo.com/<id> or player.vimeo.com/video/<id>
-    if (host === 'vimeo.com' && /^\d+$/.test(pathParts[0] || '')) {
+    if (host === 'vimeo.com' && /^\d{4,20}$/.test(pathParts[0] || '')) {
       return {
         kind: 'iframe_embed',
         playableUrl: `https://player.vimeo.com/video/${pathParts[0]}`,
@@ -655,10 +801,10 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
         isEmbeddable: true,
       };
     }
-    if (host === 'player.vimeo.com' && pathParts[0] === 'video' && pathParts[1]) {
+    if (host === 'player.vimeo.com' && pathParts[0] === 'video' && /^\d{4,20}$/.test(pathParts[1] || '')) {
       return {
         kind: 'iframe_embed',
-        playableUrl: candidate,
+        playableUrl: `https://player.vimeo.com/video/${pathParts[1]}`,
         providerLabel: 'Vimeo Embed',
         videoId: pathParts[1],
         isEmbeddable: true,
@@ -666,7 +812,12 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
     }
 
     // Google Drive file share -> preview
-    if (host === 'drive.google.com' && pathParts[0] === 'file' && pathParts[1] === 'd' && pathParts[2]) {
+    if (
+      host === 'drive.google.com' &&
+      pathParts[0] === 'file' &&
+      pathParts[1] === 'd' &&
+      /^[a-zA-Z0-9_-]{8,120}$/.test(pathParts[2] || '')
+    ) {
       return {
         kind: 'iframe_embed',
         playableUrl: `https://drive.google.com/file/d/${pathParts[2]}/preview`,
@@ -676,27 +827,17 @@ export function parseVideoSource(rawUrl: string): VideoSourceInfo {
       };
     }
 
-    // Generic embed path
-    if (parsed.pathname.toLowerCase().includes('embed')) {
-      return {
-        kind: 'iframe_embed',
-        playableUrl: candidate,
-        providerLabel: 'Tautan Embed Eksternal',
-        isEmbeddable: true,
-      };
-    }
-
     return {
       kind: 'external',
-      playableUrl: candidate,
+      playableUrl: parsed.toString(),
       providerLabel: 'Tautan Video / Kanal Eksternal',
       isEmbeddable: false,
     };
   } catch {
     return {
-      kind: 'external',
-      playableUrl: trimmed,
-      providerLabel: 'Tautan Video Eksternal',
+      kind: 'empty',
+      playableUrl: '',
+      providerLabel: 'Tautan Video Tidak Valid',
       isEmbeddable: false,
     };
   }
@@ -923,6 +1064,20 @@ export type SuperAdminJsonScope =
   | 'accounts_and_logs'
   | 'academic_and_spmb';
 
+export function redactAccountSecretsForExport(accounts: unknown[]): unknown[] {
+  return accounts.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+    const obj = stripDangerousKeys(entry as Record<string, unknown>);
+    if ('password' in obj) {
+      return {
+        ...obj,
+        password: '••••••••',
+      };
+    }
+    return obj;
+  });
+}
+
 export function buildSuperAdminJsonBundle(params: {
   scope: SuperAdminJsonScope;
   siteControl: SiteMaintenanceConfig;
@@ -954,11 +1109,13 @@ export function buildSuperAdminJsonBundle(params: {
     };
   }
 
+  const sanitizedAccounts = redactAccountSecretsForExport(params.accounts);
+
   if (params.scope === 'accounts_and_logs') {
     return {
       ...baseHeader,
       siteControl: params.siteControl,
-      accounts: params.accounts,
+      accounts: sanitizedAccounts,
       loginActivities: params.loginActivities,
       auditLogs: params.auditLogs,
     };
@@ -982,7 +1139,7 @@ export function buildSuperAdminJsonBundle(params: {
     ...baseHeader,
     siteControl: params.siteControl,
     cms: params.cms,
-    accounts: params.accounts,
+    accounts: sanitizedAccounts,
     loginActivities: params.loginActivities,
     spmbRegistrations: params.spmbRegistrations,
     academic: {
@@ -1002,47 +1159,46 @@ export function validateSuperAdminJsonImport(rawText: string): {
   parsed?: Record<string, unknown>;
   detectedSections: string[];
 } {
-  try {
-    const parsed = JSON.parse(rawText);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {
-        ok: false,
-        error: 'JSON harus berupa objek konfigurasi yang valid.',
-        detectedSections: [],
-      };
-    }
-
-    const obj = parsed as Record<string, unknown>;
-    const detectedSections: string[] = [];
-    if (obj.siteControl && typeof obj.siteControl === 'object') detectedSections.push('siteControl');
-    if (obj.cms && typeof obj.cms === 'object') detectedSections.push('cms');
-    if (obj.hero && typeof obj.hero === 'object') detectedSections.push('cms_direct');
-    if (Array.isArray(obj.accounts)) detectedSections.push('accounts');
-    if (Array.isArray(obj.loginActivities)) detectedSections.push('loginActivities');
-    if (Array.isArray(obj.spmbRegistrations)) detectedSections.push('spmbRegistrations');
-    if (obj.academic && typeof obj.academic === 'object') detectedSections.push('academic');
-
-    if (detectedSections.length === 0) {
-      return {
-        ok: false,
-        error:
-          'Struktur JSON tidak mengenali bagian sistem (cms, siteControl, accounts, academic, atau spmbRegistrations).',
-        detectedSections: [],
-      };
-    }
-
-    return {
-      ok: true,
-      parsed: obj,
-      detectedSections,
-    };
-  } catch {
+  if (!rawText || rawText.length > 4 * 1024 * 1024) {
     return {
       ok: false,
-      error: 'Sintaks JSON tidak valid. Periksa tanda kurung, kutip, atau koma.',
+      error: 'Ukuran teks JSON melebihi batas maksimal 4 MB.',
       detectedSections: [],
     };
   }
+  const parsed = safeJsonParse<unknown>(rawText, null);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: 'JSON harus berupa objek konfigurasi yang valid.',
+      detectedSections: [],
+    };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const detectedSections: string[] = [];
+  if (obj.siteControl && typeof obj.siteControl === 'object') detectedSections.push('siteControl');
+  if (obj.cms && typeof obj.cms === 'object') detectedSections.push('cms');
+  if (obj.hero && typeof obj.hero === 'object') detectedSections.push('cms_direct');
+  if (Array.isArray(obj.accounts)) detectedSections.push('accounts');
+  if (Array.isArray(obj.loginActivities)) detectedSections.push('loginActivities');
+  if (Array.isArray(obj.spmbRegistrations)) detectedSections.push('spmbRegistrations');
+  if (obj.academic && typeof obj.academic === 'object') detectedSections.push('academic');
+
+  if (detectedSections.length === 0) {
+    return {
+      ok: false,
+      error:
+        'Struktur JSON tidak mengenali bagian sistem (cms, siteControl, accounts, academic, atau spmbRegistrations).',
+      detectedSections: [],
+    };
+  }
+
+  return {
+    ok: true,
+    parsed: obj,
+    detectedSections,
+  };
 }
 
 /**
@@ -1562,6 +1718,16 @@ export function parseBulkAccountsInput(rawText: string): {
       errors: ['Isi data CSV atau JSON akun terlebih dahulu.'],
     };
   }
+  if (trimmed.length > 2 * 1024 * 1024) {
+    return {
+      ok: false,
+      accounts: [],
+      skippedCount: 0,
+      errors: ['Ukuran input impor massal melebihi batas aman 2 MB.'],
+    };
+  }
+
+  const MAX_BULK_ROWS = 2500;
 
   const normalizeRow = (raw: Record<string, unknown>): ParsedBulkAccountRow | null => {
     const fullName = String(raw.fullName || raw.nama || '').trim().slice(0, 150);
@@ -1594,51 +1760,42 @@ export function parseBulkAccountsInput(rawText: string): {
   const errors: string[] = [];
 
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-    try {
-      const parsed = JSON.parse(trimmed);
-      const list = Array.isArray(parsed)
-        ? parsed
-        : Array.isArray((parsed as Record<string, unknown>)?.accounts)
-        ? ((parsed as Record<string, unknown>).accounts as unknown[])
-        : null;
+    const parsed = safeJsonParse<unknown>(trimmed, null);
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray((parsed as Record<string, unknown> | null)?.accounts)
+      ? ((parsed as Record<string, unknown>).accounts as unknown[])
+      : null;
 
-      if (!list) {
-        return {
-          ok: false,
-          accounts: [],
-          skippedCount: 0,
-          errors: ['Format JSON harus berupa array akun [...] atau objek { "accounts": [...] }.'],
-        };
-      }
-
-      for (const item of list) {
-        if (!item || typeof item !== 'object') {
-          skippedCount += 1;
-          continue;
-        }
-        const row = normalizeRow(item as Record<string, unknown>);
-        if (!row) {
-          skippedCount += 1;
-          continue;
-        }
-        const key = row.username.toLowerCase();
-        if (seenKeys.has(key)) {
-          skippedCount += 1;
-          continue;
-        }
-        seenKeys.add(key);
-        results.push(row);
-      }
-    } catch {
+    if (!list) {
       return {
         ok: false,
         accounts: [],
         skippedCount: 0,
-        errors: ['JSON akun tidak valid. Periksa format tanda kurung atau koma.'],
+        errors: ['Format JSON harus berupa array akun [...] atau objek { "accounts": [...] }.'],
       };
     }
+
+    for (const item of list.slice(0, MAX_BULK_ROWS)) {
+      if (!item || typeof item !== 'object') {
+        skippedCount += 1;
+        continue;
+      }
+      const row = normalizeRow(item as Record<string, unknown>);
+      if (!row) {
+        skippedCount += 1;
+        continue;
+      }
+      const key = row.username.toLowerCase();
+      if (seenKeys.has(key)) {
+        skippedCount += 1;
+        continue;
+      }
+      seenKeys.add(key);
+      results.push(row);
+    }
   } else {
-    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, MAX_BULK_ROWS + 1);
     lines.forEach((line, idx) => {
       const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
       const cols = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));

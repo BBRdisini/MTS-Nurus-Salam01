@@ -386,8 +386,9 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
-          (incoming().role != 'super_admin' && incoming().approvalStatus == 'pending') ||
-          (incoming().role != 'super_admin' && incoming().approvalStatus == 'approved' && incoming().approvedBy.size() >= 3)
+          ((incoming().role == 'guru' || incoming().role == 'siswa' || incoming().role == 'wali_murid') &&
+            (incoming().approvalStatus == 'pending' ||
+              (incoming().approvalStatus == 'approved' && incoming().approvedBy.size() >= 3)))
         );
       allow update: if isValidId(accountId) && isValidPortalAccount(incoming()) &&
         incoming().id == existing().id &&
@@ -395,8 +396,15 @@ service cloud.firestore {
         incoming().portalScope == existing().portalScope &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || hasPortalAccountScope(existing())) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'password', 'role', 'linkedNisn', 'fullName', 'whatsapp', 'notes', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'password', 'role', 'linkedNisn', 'fullName', 'whatsapp', 'notes', 'updatedAt']) && (
+          isAdmin() ||
+          (hasPortalAccountScope(existing()) &&
+            existing().role != 'super_admin' &&
+            (incoming().role == existing().role ||
+              incoming().role == 'guru' ||
+              incoming().role == 'siswa' ||
+              incoming().role == 'wali_murid'))
+        );
       allow delete: if isValidId(accountId) &&
         existing().role != 'super_admin' &&
         (isAdmin() || hasPortalAccountScope(existing()));

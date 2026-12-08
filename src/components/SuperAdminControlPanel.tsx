@@ -259,6 +259,11 @@ export const SuperAdminControlPanel: React.FC<SuperAdminControlPanelProps> = ({
   const handleUploadJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      onErrorToast('Ukuran file JSON melebihi batas maksimal 4 MB.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {

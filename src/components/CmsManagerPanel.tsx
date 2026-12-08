@@ -32,7 +32,7 @@ import {
   TestimonialItem,
   VideoPlaylistItem,
 } from '../data/initialCmsData';
-import { parseVideoSource } from '../utils/schoolLogic';
+import { parseVideoSource, safeJsonParse } from '../utils/schoolLogic';
 import { ResilientImage } from '../pages/HomePage';
 
 export type CmsSubTab =
@@ -112,6 +112,16 @@ export const CmsManagerPanel: React.FC<CmsManagerPanelProps> = ({
     file: File,
     onLoaded: (dataUrl: string) => void
   ) => {
+    const isVideo = file.type.startsWith('video/');
+    const maxBytes = isVideo ? 15 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      onErrorToast(
+        isVideo
+          ? 'Ukuran file video maksimal 15 MB.'
+          : 'Ukuran file gambar maksimal 5 MB.'
+      );
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -139,15 +149,23 @@ export const CmsManagerPanel: React.FC<CmsManagerPanelProps> = ({
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      onErrorToast('Ukuran file JSON melebihi batas maksimal 2 MB.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const parsed = JSON.parse(String(reader.result || '{}'));
-        if (!parsed || typeof parsed !== 'object' || !parsed.hero) {
+        const parsed = safeJsonParse<Record<string, unknown> | null>(
+          String(reader.result || '{}'),
+          null
+        );
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.hero) {
           onErrorToast('Format file JSON tidak valid untuk konfigurasi CMS Madrasah.');
           return;
         }
-        await importCmsJson(parsed);
+        await importCmsJson(parsed as unknown as MadrasahCmsState);
         onSuccessToast('Konfigurasi CMS dari file JSON berhasil dipulihkan.');
       } catch {
         onErrorToast('Gagal membaca file JSON. Pastikan format file valid.');
@@ -615,6 +633,8 @@ export const CmsManagerPanel: React.FC<CmsManagerPanelProps> = ({
                       src={videoInfo.playableUrl}
                       title="Pratinjau Video Profil"
                       className="w-full h-full"
+                      sandbox="allow-scripts allow-same-origin allow-presentation"
+                      referrerPolicy="no-referrer-when-downgrade"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
                     />
@@ -1067,7 +1087,7 @@ export const CmsManagerPanel: React.FC<CmsManagerPanelProps> = ({
                         id: `stat-${Date.now()}`,
                         label: 'Indikator Baru',
                         numericValue: null,
-                        placeholderText: 'Diatur CMS',
+                        placeholderText: 'Data Resmi',
                         suffix: '',
                         note: 'Keterangan indikator statistik madrasah',
                       },
@@ -1623,7 +1643,7 @@ export const CmsManagerPanel: React.FC<CmsManagerPanelProps> = ({
                       competencies: ['Kompetensi lulusan yang ditargetkan'],
                       outcomes: ['Manfaat program bagi peserta didik.'],
                       imageUrl: draft.gallery[0]?.url || '',
-                      statusNote: 'Diatur oleh Admin Akademik via CMS.',
+                      statusNote: 'Kurikulum resmi MTs NU NURUSSALAM KUDUS.',
                     };
                     const nextProgs = [...draft.programs, newProg];
                     setDraft((p) => ({ ...p, programs: nextProgs }));
