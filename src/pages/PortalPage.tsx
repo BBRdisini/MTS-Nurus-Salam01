@@ -209,7 +209,9 @@ export const PortalPage: React.FC = () => {
   const [bulkImportNotice, setBulkImportNotice] = useState<string | null>(null);
 
   // Wali Murid / Student Portal class ranking & detail states
-  const [selectedRankingClass, setSelectedRankingClass] = useState('VII-A');
+  const [selectedRankingClass, setSelectedRankingClass] = useState(
+    classes[0]?.name || 'VII-A'
+  );
 
   // Media upload state
   const [mediaTitle, setMediaTitle] = useState('');
@@ -268,10 +270,10 @@ export const PortalPage: React.FC = () => {
 
   // Grading input state
   const [gradeStudentNisn, setGradeStudentNisn] = useState(
-    students[0]?.nisn || '0128391001'
+    students[0]?.nisn || ''
   );
   const [gradeSubjectCode, setGradeSubjectCode] = useState(
-    subjects[0]?.code || 'PAI-QH'
+    subjects[0]?.code || ''
   );
   const [scoreTugas, setScoreTugas] = useState(88);
   const [scoreUts, setScoreUts] = useState(86);
@@ -404,7 +406,7 @@ export const PortalPage: React.FC = () => {
     setEditPasswordInput(acc.password);
     setEditWhatsappInput(acc.whatsapp || '+06282326110578');
     setEditRoleInput(acc.role);
-    setEditLinkedNisnInput(acc.linkedNisn || students[0]?.nisn || '0128391001');
+    setEditLinkedNisnInput(acc.linkedNisn || students[0]?.nisn || '');
   };
 
   const handleSaveAccountCredentials = (e: React.FormEvent) => {
@@ -497,7 +499,12 @@ export const PortalPage: React.FC = () => {
     e.preventDefault();
     const stu = students.find((s) => s.nisn === gradeStudentNisn) || students[0];
     const subj = subjects.find((s) => s.code === gradeSubjectCode) || subjects[0];
-    if (!stu || !subj) return;
+    if (!stu || !subj) {
+      showError(
+        'Tambahkan minimal 1 data siswa dan mata pelajaran di menu SIAKAD sebelum menginput nilai.'
+      );
+      return;
+    }
 
     await saveStudentGrade({
       studentNisn: stu.nisn,
@@ -739,90 +746,46 @@ export const PortalPage: React.FC = () => {
                     </button>
                   </form>
 
-                  {/* Quick-Fill Account List for Testing Each Role's Distinct Permissions */}
+                  {/* Production Access & Security Guide */}
                   <div className="lg:col-span-6 space-y-3">
                     <div>
                       <h3 className="text-xs font-extrabold text-[#102B3F] uppercase tracking-wider">
-                        Pilih Akun Resmi untuk Uji Login Sesuai Hak Akses:
+                        Panduan Akses &amp; Keamanan Portal Madrasah
                       </h3>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Klik salah satu akun di bawah untuk masuk langsung dan melihat pembatasan hak akses masing-masing role (misal: Wali Murid hanya melihat hasil belajar kelas &amp; anaknya, tidak bisa melihat akun guru/admin).
+                        Seluruh hak akses dikontrol ketat berdasarkan peran (RBAC 6-Role) dan terhubung ke database Firebase Madrasah.
                       </p>
                     </div>
 
-                    <div className="space-y-2">
-                      {[
-                        {
-                          label: 'Wali Murid (Orang Tua M. Zidan)',
-                          username: 'wali.syafii',
-                          pw: 'WaliZidan2027',
-                          desc: 'Hanya melihat Peringkat Kelas VII-A & Detail Rapor Anaknya',
-                        },
-                        {
-                          label: 'Siswa Kelas VII-A (Aisyah Nurul Izzah)',
-                          username: 'siswa.aisyah',
-                          pw: 'SiswaAisyah02',
-                          desc: 'Hanya melihat Portal Akademik & Rapor Digital Siswa',
-                        },
-                        {
-                          label: 'Guru Mata Pelajaran (Ust. H. M. Arifin)',
-                          username: 'guru.arifin',
-                          pw: 'GuruArifin27',
-                          desc: 'Hanya mengakses Input Nilai E-Rapor & Data Akademik',
-                        },
-                        {
-                          label: 'Panitia SPMB 2027/2028',
-                          username: 'panitia.spmb',
-                          pw: 'SpmbNs2027!',
-                          desc: 'Hanya mengakses Verifikasi Pendaftar SPMB & Media',
-                        },
-                        {
-                          label: 'Admin Madrasah (Tata Usaha)',
-                          username: 'admin.madrasah',
-                          pw: 'AdminNs2027!',
-                          desc: 'Mengelola semua akun (lihat/edit password), CMS, SPMB & SIAKAD',
-                        },
-                        {
-                          label: 'Super Admin MTs NU NURUSSALAM KUDUS',
-                          username: 'superadmin',
-                          pw: 'SuperAdmin2027!',
-                          desc: 'Akses penuh seluruh modul, manajemen akun/password & Fonnte',
-                        },
-                        {
-                          label: 'Akun Baru Status PENDING (Bpk. H. Mulyono)',
-                          username: 'wali.mulyono',
-                          pw: 'WaliFaiz2027',
-                          desc: 'Uji tampilan akun baru yang menunggu persetujuan Admin',
-                        },
-                      ].map((demo) => (
-                        <button
-                          key={demo.username}
-                          type="button"
-                          onClick={() => {
-                            const res = loginWithCredentials(demo.username, demo.pw);
-                            if (res.ok) showToast(res.message);
-                            else showError(res.message);
-                          }}
-                          className="w-full p-3 rounded-xl border border-slate-200 bg-white hover:border-[#087A48] hover:bg-[#F5F7F5] text-left transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                        >
-                          <div>
-                            <div className="text-xs font-bold text-[#102B3F]">
-                              {demo.label}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {demo.desc}
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <span className="font-mono-tabular text-[11px] font-bold text-[#087A48] block">
-                              {demo.username}
-                            </span>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              Masuk →
-                            </span>
-                          </div>
-                        </button>
-                      ))}
+                    <div className="space-y-2.5 text-xs">
+                      <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-1">
+                        <div className="font-bold text-[#102B3F]">
+                          1. Super Admin, Admin Madrasah &amp; Panitia SPMB
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          Masuk menggunakan username/email dan password resmi pengelola madrasah, atau gunakan tombol{' '}
+                          <strong>Login via Google Auth</strong> khusus akun Google pengelola untuk sinkronisasi penuh Cloud Firebase.
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-1">
+                        <div className="font-bold text-[#102B3F]">
+                          2. Guru, Siswa &amp; Wali Murid
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          Jika belum memiliki kredensial, buka tab{' '}
+                          <strong>Daftar Akun Baru</strong> di sebelah atas, isi biodata beserta nomor WhatsApp aktif, lalu hubungi Admin Madrasah untuk persetujuan aktivasi.
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/70 space-y-1">
+                        <div className="font-bold text-[#087A48]">
+                          3. Proteksi Akses &amp; Audit Keamanan
+                        </div>
+                        <p className="text-[11px] text-slate-700 leading-relaxed">
+                          Setiap aktivitas login dan percobaan akses tercatat otomatis di monitor keamanan Super Admin. Jaga kerahasiaan kata sandi Anda dan segera keluar setelah selesai menggunakan portal.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -977,23 +940,7 @@ export const PortalPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRegFullName('Bpk. H. Lukman Hakim (Wali Nabila)');
-                        setRegUsername('wali.nabila');
-                        setRegEmail('lukman@wali.mtsnurussalam.sch.id');
-                        setRegWhatsapp('082326110578');
-                        setRegPassword('WaliNabila27');
-                        setRegRole('wali_murid');
-                        setRegLinkedNisn('0128391004');
-                        showToast('Contoh data pendaftaran akun baru berhasil diisi.');
-                      }}
-                      className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
-                    >
-                      Isi Contoh Data Akun Baru
-                    </button>
+                  <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                     <button
                       type="submit"
                       className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
@@ -1602,22 +1549,6 @@ export const PortalPage: React.FC = () => {
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const sampleLines = [
-                                    'Nama Lengkap,Username,Email,WhatsApp,Role,Password,NISN',
-                                    'Ahmad Fikri Maulana,ahmad.fikri01,fikri01@siswa.mtsnurussalam.sch.id,082326110501,siswa,Siswa2027,0128392001',
-                                    'Siti Aisyah Putri,siti.aisyah02,aisyah02@siswa.mtsnurussalam.sch.id,082326110502,siswa,Siswa2027,0128392002',
-                                    'Bpk. Darmawan (Wali Fikri),wali.fikri01,darmawan@wali.mtsnurussalam.sch.id,082326110503,wali_murid,Wali2027,0128392001',
-                                    'Ustadz M. Choirul Anam,guru.choirul01,choirul@guru.mtsnurussalam.sch.id,082326110504,guru,Guru2027,',
-                                  ].join('\n');
-                                  setBulkAccountText(sampleLines);
-                                }}
-                                className="px-2.5 py-1 text-[11px] font-bold text-[#087A48] bg-white border border-[#087A48]/40 rounded-lg hover:bg-emerald-50 cursor-pointer"
-                              >
-                                Isi Contoh CSV
-                              </button>
                               <label className="px-2.5 py-1 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer">
                                 Pilih File .CSV / .JSON
                                 <input
@@ -1645,7 +1576,7 @@ export const PortalPage: React.FC = () => {
                             value={bulkAccountText}
                             onChange={(e) => setBulkAccountText(e.target.value)}
                             placeholder={
-                              'Contoh CSV:\nAhmad Fikri,ahmad.fikri,fikri@siswa.mtsnurussalam.sch.id,082326110501,siswa,Siswa2027,0128392001'
+                              'Format header CSV:\nNama Lengkap,Username,Email,WhatsApp,Role,Password,NISN'
                             }
                             className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#087A48]"
                           />
@@ -1732,25 +1663,10 @@ export const PortalPage: React.FC = () => {
                           }}
                           className="p-5 rounded-xl bg-[#F5F7F5] border border-[#087A48]/40 space-y-4"
                         >
-                          <div className="flex items-center justify-between">
+                          <div>
                             <h3 className="text-xs font-extrabold text-[#087A48] uppercase">
                               Buat Akun Resmi Baru (Langsung Disetujui / Approved)
                             </h3>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRegFullName('Bpk. Hendra Wijaya (Wali Rizky)');
-                                setRegUsername('wali.rizky');
-                                setRegEmail('hendra@wali.mtsnurussalam.sch.id');
-                                setRegWhatsapp('082326110578');
-                                setRegPassword('WaliRizky2027');
-                                setRegRole('wali_murid');
-                                setRegLinkedNisn('0128391005');
-                              }}
-                              className="text-xs font-bold text-[#087A48] hover:underline cursor-pointer"
-                            >
-                              Isi Contoh Akun
-                            </button>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <input
@@ -2915,83 +2831,89 @@ export const PortalPage: React.FC = () => {
                           </select>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {filteredSubjects.map((sub) => (
-                            <div
-                              key={sub.id}
-                              className="p-4 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs space-y-2 flex flex-col justify-between"
-                            >
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono-tabular font-bold text-[#087A48]">
-                                      {sub.code}
-                                    </span>
-                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-[#102B3F]">
-                                      {sub.category}
+                        {filteredSubjects.length === 0 ? (
+                          <div className="p-4 rounded-xl bg-[#F5F7F5] border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                            Belum ada data mata pelajaran. Klik &ldquo;Tambah Mata Pelajaran&rdquo; untuk mengisi kurikulum madrasah.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {filteredSubjects.map((sub) => (
+                              <div
+                                key={sub.id}
+                                className="p-4 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs space-y-2 flex flex-col justify-between"
+                              >
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-mono-tabular font-bold text-[#087A48]">
+                                        {sub.code}
+                                      </span>
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-[#102B3F]">
+                                        {sub.category}
+                                      </span>
+                                    </div>
+                                    <span className="font-mono-tabular font-bold text-[#102B3F]">
+                                      KKM: {sub.kkm}
                                     </span>
                                   </div>
-                                  <span className="font-mono-tabular font-bold text-[#102B3F]">
-                                    KKM: {sub.kkm}
-                                  </span>
+                                  <div className="font-bold text-sm text-[#102B3F]">
+                                    {sub.name}
+                                  </div>
+                                  <div className="text-[11px] text-slate-600">
+                                    {sub.curriculumFormat}
+                                  </div>
                                 </div>
-                                <div className="font-bold text-sm text-[#102B3F]">
-                                  {sub.name}
-                                </div>
-                                <div className="text-[11px] text-slate-600">
-                                  {sub.curriculumFormat}
-                                </div>
-                              </div>
 
-                              <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
-                                {canRoleAccessModule(
-                                  activeRole,
-                                  'grading',
-                                  activeApprovalStatus
-                                ) ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setGradeSubjectCode(sub.code);
-                                      setActiveModule('grading');
-                                      showToast(
-                                        `Membuka Input Nilai E-Rapor untuk mapel ${sub.name}.`
-                                      );
-                                    }}
-                                    className="px-2.5 py-1 text-[11px] font-bold text-[#087A48] bg-white border border-[#087A48]/30 hover:bg-[#087A48] hover:text-white rounded-md cursor-pointer"
-                                  >
-                                    Input Nilai Mapel
-                                  </button>
-                                ) : (
-                                  <span />
-                                )}
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditSubjectMenu(sub)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 hover:border-[#087A48] rounded-md cursor-pointer"
-                                  >
-                                    <Edit3 className="w-3 h-3" />
-                                    <span>Edit</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      await deleteSubject(sub.id);
-                                      showToast(
-                                        `Mata pelajaran "${sub.name}" berhasil dihapus.`
-                                      );
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-md cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                    <span>Hapus</span>
-                                  </button>
+                                <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                                  {canRoleAccessModule(
+                                    activeRole,
+                                    'grading',
+                                    activeApprovalStatus
+                                  ) ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setGradeSubjectCode(sub.code);
+                                        setActiveModule('grading');
+                                        showToast(
+                                          `Membuka Input Nilai E-Rapor untuk mapel ${sub.name}.`
+                                        );
+                                      }}
+                                      className="px-2.5 py-1 text-[11px] font-bold text-[#087A48] bg-white border border-[#087A48]/30 hover:bg-[#087A48] hover:text-white rounded-md cursor-pointer"
+                                    >
+                                      Input Nilai Mapel
+                                    </button>
+                                  ) : (
+                                    <span />
+                                  )}
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditSubjectMenu(sub)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 hover:border-[#087A48] rounded-md cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span>Edit</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await deleteSubject(sub.id);
+                                        showToast(
+                                          `Mata pelajaran "${sub.name}" berhasil dihapus.`
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-md cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>Hapus</span>
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
+                            ))}
+                          </div>
+                        )}
 
                         {/* Rombongan Belajar & Jadwal Kelas */}
                         <div className="pt-4 border-t border-slate-200 space-y-3">
@@ -3009,32 +2931,36 @@ export const PortalPage: React.FC = () => {
                           </div>
 
                           <div className="space-y-2">
-                            {classes.map((c) => (
-                              <div
-                                key={c.id}
-                                className="p-3.5 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="font-bold text-[#102B3F]">
-                                    Kelas {c.name} (Tingkat {c.gradeLevel}) · TA {c.academicYear}
+                            {classes.length === 0 ? (
+                              <div className="p-4 rounded-xl bg-[#F5F7F5] border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                                Belum ada rombongan belajar. Klik &ldquo;+ Tambah Rombel Baru&rdquo; untuk membuat kelas.
+                              </div>
+                            ) : (
+                              classes.map((c) => (
+                                <div
+                                  key={c.id}
+                                  className="p-3.5 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                >
+                                  <div className="space-y-0.5">
+                                    <div className="font-bold text-[#102B3F]">
+                                      Kelas {c.name} (Tingkat {c.gradeLevel}) · TA {c.academicYear}
+                                    </div>
+                                    <div className="text-slate-600">
+                                      Wali Kelas: <strong>{c.homeroomTeacher}</strong>
+                                    </div>
+                                    <div className="text-[11px] text-slate-500">
+                                      Jadwal: {c.scheduleSummary}
+                                    </div>
                                   </div>
-                                  <div className="text-slate-600">
-                                    Wali Kelas: <strong>{c.homeroomTeacher}</strong>
-                                  </div>
-                                  <div className="text-[11px] text-slate-500">
-                                    Jadwal: {c.scheduleSummary}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditClassMenu(c)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 hover:border-[#087A48] rounded-lg cursor-pointer"
-                                  >
-                                    <Edit3 className="w-3 h-3" />
-                                    <span>Edit Jadwal</span>
-                                  </button>
-                                  {classes.length > 1 && (
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditClassMenu(c)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#102B3F] bg-white border border-slate-300 hover:border-[#087A48] rounded-lg cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span>Edit Jadwal</span>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={async () => {
@@ -3048,10 +2974,10 @@ export const PortalPage: React.FC = () => {
                                       <Trash2 className="w-3 h-3" />
                                       <span>Hapus</span>
                                     </button>
-                                  )}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              ))
+                            )}
                           </div>
                         </div>
                       </div>
@@ -3149,7 +3075,7 @@ export const PortalPage: React.FC = () => {
                                   required
                                   value={stuNisn}
                                   onChange={(e) => setStuNisn(e.target.value)}
-                                  placeholder="Contoh: 0128391006"
+                                  placeholder="10 digit angka NISN"
                                   className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg"
                                 />
                               </div>
@@ -3187,11 +3113,20 @@ export const PortalPage: React.FC = () => {
                                   onChange={(e) => setStuClassName(e.target.value)}
                                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                                 >
-                                  {classes.map((c) => (
-                                    <option key={c.id} value={c.name}>
-                                      Kelas {c.name} (Wali: {c.homeroomTeacher})
-                                    </option>
-                                  ))}
+                                  {classes.length > 0 ? (
+                                    classes.map((c) => (
+                                      <option key={c.id} value={c.name}>
+                                        Kelas {c.name} (Wali: {c.homeroomTeacher})
+                                      </option>
+                                    ))
+                                  ) : (
+                                    <>
+                                      <option value="VII-A">Kelas VII-A</option>
+                                      <option value="VII-B">Kelas VII-B</option>
+                                      <option value="VIII-A">Kelas VIII-A</option>
+                                      <option value="IX-A">Kelas IX-A</option>
+                                    </>
+                                  )}
                                 </select>
                               </div>
 
@@ -3269,43 +3204,25 @@ export const PortalPage: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setStuFullName('Fathiyah Azzahra');
-                                  setStuNisn('0128391006');
-                                  setStuGender('P');
-                                  setStuClassName(classes[0]?.name || 'VII-A');
-                                  setStuParentName('Bpk. H. Abdul Karim');
-                                  setStuWhatsapp('082326110578');
-                                  setStuStatus('Aktif');
-                                  showToast('Contoh data siswa berhasil diisi.');
-                                }}
-                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                                onClick={() => setStudentMenuOpen(false)}
+                                className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
                               >
-                                Isi Contoh Data Siswa
+                                Batal
                               </button>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setStudentMenuOpen(false)}
-                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
-                                >
-                                  Batal
-                                </button>
-                                <button
-                                  type="submit"
-                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                                >
-                                  <Save className="w-3.5 h-3.5" />
-                                  <span>
-                                    {editingStudentId
-                                      ? 'Simpan Perubahan Siswa'
-                                      : 'Simpan Siswa ke SIAKAD'}
-                                  </span>
-                                </button>
-                              </div>
+                              <button
+                                type="submit"
+                                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>
+                                  {editingStudentId
+                                    ? 'Simpan Perubahan Siswa'
+                                    : 'Simpan Siswa ke SIAKAD'}
+                                </span>
+                              </button>
                             </div>
                           </form>
                         </div>
@@ -3476,41 +3393,25 @@ export const PortalPage: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setTchFullName('Ust. Ahmad Fauzan, S.Pd.I');
-                                  setTchNip('199105142020031002');
-                                  setTchSubject('Bahasa Arab & Nahwu Shorof');
-                                  setTchRoleTitle('Pembina Tahfidz Al-Qur\'an');
-                                  setTchPhone('+06282326110578');
-                                  showToast('Contoh data guru berhasil diisi.');
-                                }}
-                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                                onClick={() => setTeacherMenuOpen(false)}
+                                className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
                               >
-                                Isi Contoh Data Guru
+                                Batal
                               </button>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setTeacherMenuOpen(false)}
-                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
-                                >
-                                  Batal
-                                </button>
-                                <button
-                                  type="submit"
-                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                                >
-                                  <Save className="w-3.5 h-3.5" />
-                                  <span>
-                                    {editingTeacherId
-                                      ? 'Simpan Perubahan Guru'
-                                      : 'Simpan Guru ke SIAKAD'}
-                                  </span>
-                                </button>
-                              </div>
+                              <button
+                                type="submit"
+                                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>
+                                  {editingTeacherId
+                                    ? 'Simpan Perubahan Guru'
+                                    : 'Simpan Guru ke SIAKAD'}
+                                </span>
+                              </button>
                             </div>
                           </form>
                         </div>
@@ -3689,43 +3590,25 @@ export const PortalPage: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSubjCode('BHS-ARB');
-                                  setSubjName('Bahasa Arab & Percakapan');
-                                  setSubjCategory('Teknologi & Bahasa');
-                                  setSubjKkm(75);
-                                  setSubjCurriculumFormat(
-                                    'Kurikulum Kemenag Terpadu (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)'
-                                  );
-                                  showToast('Contoh mata pelajaran berhasil diisi.');
-                                }}
-                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                                onClick={() => setSubjectMenuOpen(false)}
+                                className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
                               >
-                                Isi Contoh Mata Pelajaran
+                                Batal
                               </button>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setSubjectMenuOpen(false)}
-                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
-                                >
-                                  Batal
-                                </button>
-                                <button
-                                  type="submit"
-                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                                >
-                                  <Save className="w-3.5 h-3.5" />
-                                  <span>
-                                    {editingSubjectId
-                                      ? 'Simpan Perubahan Mapel'
-                                      : 'Simpan Mata Pelajaran'}
-                                  </span>
-                                </button>
-                              </div>
+                              <button
+                                type="submit"
+                                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>
+                                  {editingSubjectId
+                                    ? 'Simpan Perubahan Mapel'
+                                    : 'Simpan Mata Pelajaran'}
+                                </span>
+                              </button>
                             </div>
                           </form>
                         </div>
@@ -3849,11 +3732,17 @@ export const PortalPage: React.FC = () => {
                                   onChange={(e) => setClsHomeroomTeacher(e.target.value)}
                                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                                 >
-                                  {teachers.map((t) => (
-                                    <option key={t.id} value={t.fullName}>
-                                      {t.fullName}
+                                  {teachers.length > 0 ? (
+                                    teachers.map((t) => (
+                                      <option key={t.id} value={t.fullName}>
+                                        {t.fullName}
+                                      </option>
+                                    ))
+                                  ) : (
+                                    <option value="Wali Kelas">
+                                      Wali Kelas (Tambahkan guru terlebih dahulu bila tersedia)
                                     </option>
-                                  ))}
+                                  )}
                                 </select>
                               </div>
 
@@ -3891,46 +3780,25 @@ export const PortalPage: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setClsName('VII-B');
-                                  setClsGradeLevel('VII');
-                                  setClsHomeroomTeacher(
-                                    teachers[0]?.fullName ||
-                                      'Ust. Drs. H. M. Arifin, M.Pd.I'
-                                  );
-                                  setClsAcademicYear('2027/2028');
-                                  setClsScheduleSummary(
-                                    'Senin–Sabtu (07.00–13.45 WIB) · Tahfidz Pagi & Lab Komputer Selasa/Jumat'
-                                  );
-                                  showToast('Contoh kelas & jadwal berhasil diisi.');
-                                }}
-                                className="px-3.5 py-2 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
+                                onClick={() => setClassMenuOpen(false)}
+                                className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
                               >
-                                Isi Contoh Kelas
+                                Batal
                               </button>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setClassMenuOpen(false)}
-                                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg cursor-pointer"
-                                >
-                                  Batal
-                                </button>
-                                <button
-                                  type="submit"
-                                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                                >
-                                  <Save className="w-3.5 h-3.5" />
-                                  <span>
-                                    {editingClassId
-                                      ? 'Simpan Perubahan Kelas'
-                                      : 'Simpan Kelas & Jadwal'}
-                                  </span>
-                                </button>
-                              </div>
+                              <button
+                                type="submit"
+                                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>
+                                  {editingClassId
+                                    ? 'Simpan Perubahan Kelas'
+                                    : 'Simpan Kelas & Jadwal'}
+                                </span>
+                              </button>
                             </div>
                           </form>
                         </div>
@@ -3952,6 +3820,13 @@ export const PortalPage: React.FC = () => {
                       </p>
                     </div>
 
+                    {(students.length === 0 || subjects.length === 0) && (
+                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                        Data siswa atau mata pelajaran masih kosong. Tambahkan data siswa dan mata pelajaran di menu{' '}
+                        <strong>Sistem Akademik (SIAKAD)</strong> terlebih dahulu agar dapat menginput nilai rapor.
+                      </div>
+                    )}
+
                     <form
                       onSubmit={handleGradeSubmit}
                       className="p-5 rounded-xl bg-[#F5F7F5] border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4"
@@ -3969,11 +3844,15 @@ export const PortalPage: React.FC = () => {
                           onChange={(e) => setGradeStudentNisn(e.target.value)}
                           className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
                         >
-                          {students.map((s) => (
-                            <option key={s.id} value={s.nisn}>
-                              {s.fullName} ({s.nisn})
-                            </option>
-                          ))}
+                          {students.length === 0 ? (
+                            <option value="">-- Belum ada data siswa --</option>
+                          ) : (
+                            students.map((s) => (
+                              <option key={s.id} value={s.nisn}>
+                                {s.fullName} ({s.nisn})
+                              </option>
+                            ))
+                          )}
                         </select>
                       </div>
 
@@ -3990,11 +3869,15 @@ export const PortalPage: React.FC = () => {
                           onChange={(e) => setGradeSubjectCode(e.target.value)}
                           className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
                         >
-                          {subjects.map((sub) => (
-                            <option key={sub.id} value={sub.code}>
-                              {sub.name} ({sub.code})
-                            </option>
-                          ))}
+                          {subjects.length === 0 ? (
+                            <option value="">-- Belum ada mata pelajaran --</option>
+                          ) : (
+                            subjects.map((sub) => (
+                              <option key={sub.id} value={sub.code}>
+                                {sub.name} ({sub.code})
+                              </option>
+                            ))
+                          )}
                         </select>
                       </div>
 
@@ -4075,7 +3958,8 @@ export const PortalPage: React.FC = () => {
                       <div className="sm:col-span-2 flex items-end justify-end">
                         <button
                           type="submit"
-                          className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                          disabled={students.length === 0 || subjects.length === 0}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer disabled:opacity-50"
                         >
                           <Save className="w-4 h-4" />
                           <span>Simpan Nilai ke Rapor Digital</span>
@@ -4103,60 +3987,71 @@ export const PortalPage: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200/70">
-                          {grades.map((g) => {
-                            const matchedStudent = students.find(
-                              (s) => s.nisn === g.studentNisn
-                            );
-                            return (
-                              <tr key={g.id}>
-                                <td className="py-2.5 px-3 font-bold text-[#102B3F]">
-                                  {g.studentName}
-                                </td>
-                                <td className="py-2.5 px-3">{g.subjectName}</td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                  {g.tugas}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                  {g.uts}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                  {g.uas}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular">
-                                  {g.praktik}
-                                </td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-[#087A48]">
-                                  {g.finalScore}
-                                </td>
-                                <td className="py-2.5 px-3 font-bold text-[#102B3F]">
-                                  {g.predicate}
-                                </td>
-                                <td className="py-2.5 px-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setWaContactTarget({
-                                        recipientName:
-                                          matchedStudent?.parentName ||
-                                          `Wali Murid ${g.studentName}`,
-                                        recipientRoleLabel: `Wali Murid Kelas ${g.className}`,
-                                        phone:
-                                          matchedStudent?.whatsapp ||
-                                          cms.topBar.whatsappDisplay,
-                                        studentName: g.studentName,
-                                        defaultTemplateId: 'academic_progress',
-                                      })
-                                    }
-                                    aria-label={`Hubungi WA wali ${g.studentName}`}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
-                                  >
-                                    <WhatsAppIcon className="w-3 h-3 text-white" />
-                                    <span>WA Wali</span>
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
+                          {grades.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={9}
+                                className="py-8 px-4 text-center text-xs text-slate-500"
+                              >
+                                Belum ada data nilai rapor yang diinput.
+                              </td>
+                            </tr>
+                          ) : (
+                            grades.map((g) => {
+                              const matchedStudent = students.find(
+                                (s) => s.nisn === g.studentNisn
+                              );
+                              return (
+                                <tr key={g.id}>
+                                  <td className="py-2.5 px-3 font-bold text-[#102B3F]">
+                                    {g.studentName}
+                                  </td>
+                                  <td className="py-2.5 px-3">{g.subjectName}</td>
+                                  <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                    {g.tugas}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                    {g.uts}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                    {g.uas}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono-tabular">
+                                    {g.praktik}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-[#087A48]">
+                                    {g.finalScore}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-bold text-[#102B3F]">
+                                    {g.predicate}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setWaContactTarget({
+                                          recipientName:
+                                            matchedStudent?.parentName ||
+                                            `Wali Murid ${g.studentName}`,
+                                          recipientRoleLabel: `Wali Murid Kelas ${g.className}`,
+                                          phone:
+                                            matchedStudent?.whatsapp ||
+                                            cms.topBar.whatsappDisplay,
+                                          studentName: g.studentName,
+                                          defaultTemplateId: 'academic_progress',
+                                        })
+                                      }
+                                      aria-label={`Hubungi WA wali ${g.studentName}`}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
+                                    >
+                                      <WhatsAppIcon className="w-3 h-3 text-white" />
+                                      <span>WA Wali</span>
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -4202,11 +4097,15 @@ export const PortalPage: React.FC = () => {
                             onChange={(e) => setSelectedRankingClass(e.target.value)}
                             className="px-3 py-2 text-xs font-bold border border-slate-300 rounded-lg bg-white"
                           >
-                            {classes.map((c) => (
-                              <option key={c.id} value={c.name}>
-                                Kelas {c.name}
-                              </option>
-                            ))}
+                            {classes.length === 0 ? (
+                              <option value="VII-A">Kelas VII-A</option>
+                            ) : (
+                              classes.map((c) => (
+                                <option key={c.id} value={c.name}>
+                                  Kelas {c.name}
+                                </option>
+                              ))
+                            )}
                           </select>
                         </div>
                       </div>
@@ -4291,80 +4190,91 @@ export const PortalPage: React.FC = () => {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200/70">
-                            {classRankings.map((entry) => {
-                              const isSelectedChild =
-                                entry.nisn === verifiedStudent?.nisn;
-                              const isOwnAccountChild = entry.nisn === ownChildNisn;
-                              return (
-                                <tr
-                                  key={entry.nisn}
-                                  className={
-                                    isSelectedChild
-                                      ? 'bg-emerald-50/90 font-semibold'
-                                      : 'hover:bg-slate-50'
-                                  }
+                            {classRankings.length === 0 ? (
+                              <tr>
+                                <td
+                                  colSpan={8}
+                                  className="py-8 px-4 text-center text-xs text-slate-500"
                                 >
-                                  <td className="py-3 px-3 font-mono-tabular">
-                                    <span
-                                      className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-extrabold ${
-                                        entry.rank === 1
-                                          ? 'bg-[#C8A44D] text-[#102B3F]'
-                                          : entry.rank === 2
-                                          ? 'bg-slate-300 text-[#102B3F]'
-                                          : entry.rank === 3
-                                          ? 'bg-amber-700/20 text-amber-900'
-                                          : 'bg-[#F5F7F5] text-slate-700'
-                                      }`}
-                                    >
-                                      #{entry.rank}
-                                    </span>
-                                  </td>
-                                  <td className="py-3 px-3">
-                                    <div className="font-bold text-[#102B3F] flex flex-wrap items-center gap-1.5">
-                                      <span>{entry.fullName}</span>
-                                      {isOwnAccountChild && (
-                                        <span className="text-[10px] font-extrabold text-[#087A48] underline">
-                                          (Anak Didik Anda)
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="font-mono-tabular text-slate-500">
-                                      NISN: {entry.nisn}
-                                    </div>
-                                  </td>
-                                  <td className="py-3 px-3 text-slate-700">
-                                    {entry.parentName}
-                                  </td>
-                                  <td className="py-3 px-3 text-right font-mono-tabular">
-                                    {entry.subjectCount} Mapel
-                                  </td>
-                                  <td className="py-3 px-3 text-right font-mono-tabular font-bold text-[#102B3F]">
-                                    {entry.totalScore}
-                                  </td>
-                                  <td className="py-3 px-3 text-right font-mono-tabular font-extrabold text-[#087A48]">
-                                    {entry.averageScore}
-                                  </td>
-                                  <td className="py-3 px-3 font-extrabold text-[#102B3F]">
-                                    {entry.predicate}
-                                  </td>
-                                  <td className="py-3 px-3 text-right">
-                                    <button
-                                      type="button"
-                                      onClick={() => setVerifiedChildNisn(entry.nisn)}
-                                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                                        isSelectedChild
-                                          ? 'bg-[#087A48] text-white'
-                                          : 'bg-[#F5F7F5] hover:bg-slate-200 text-[#102B3F] border border-slate-300'
-                                      }`}
-                                    >
-                                      {isSelectedChild
-                                        ? 'Sedang Ditampilkan'
-                                        : 'Lihat Detail Rapor'}
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
+                                  Belum ada data siswa aktif dan nilai rapor pada kelas {selectedRankingClass}.
+                                </td>
+                              </tr>
+                            ) : (
+                              classRankings.map((entry) => {
+                                const isSelectedChild =
+                                  entry.nisn === verifiedStudent?.nisn;
+                                const isOwnAccountChild = entry.nisn === ownChildNisn;
+                                return (
+                                  <tr
+                                    key={entry.nisn}
+                                    className={
+                                      isSelectedChild
+                                        ? 'bg-emerald-50/90 font-semibold'
+                                        : 'hover:bg-slate-50'
+                                    }
+                                  >
+                                    <td className="py-3 px-3 font-mono-tabular">
+                                      <span
+                                        className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-extrabold ${
+                                          entry.rank === 1
+                                            ? 'bg-[#C8A44D] text-[#102B3F]'
+                                            : entry.rank === 2
+                                            ? 'bg-slate-300 text-[#102B3F]'
+                                            : entry.rank === 3
+                                            ? 'bg-amber-700/20 text-amber-900'
+                                            : 'bg-[#F5F7F5] text-slate-700'
+                                        }`}
+                                      >
+                                        #{entry.rank}
+                                      </span>
+                                    </td>
+                                    <td className="py-3 px-3">
+                                      <div className="font-bold text-[#102B3F] flex flex-wrap items-center gap-1.5">
+                                        <span>{entry.fullName}</span>
+                                        {isOwnAccountChild && (
+                                          <span className="text-[10px] font-extrabold text-[#087A48] underline">
+                                            (Anak Didik Anda)
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="font-mono-tabular text-slate-500">
+                                        NISN: {entry.nisn}
+                                      </div>
+                                    </td>
+                                    <td className="py-3 px-3 text-slate-700">
+                                      {entry.parentName}
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono-tabular">
+                                      {entry.subjectCount} Mapel
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono-tabular font-bold text-[#102B3F]">
+                                      {entry.totalScore}
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono-tabular font-extrabold text-[#087A48]">
+                                      {entry.averageScore}
+                                    </td>
+                                    <td className="py-3 px-3 font-extrabold text-[#102B3F]">
+                                      {entry.predicate}
+                                    </td>
+                                    <td className="py-3 px-3 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => setVerifiedChildNisn(entry.nisn)}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                                          isSelectedChild
+                                            ? 'bg-[#087A48] text-white'
+                                            : 'bg-[#F5F7F5] hover:bg-slate-200 text-[#102B3F] border border-slate-300'
+                                        }`}
+                                      >
+                                        {isSelectedChild
+                                          ? 'Sedang Ditampilkan'
+                                          : 'Lihat Detail Rapor'}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
                           </tbody>
                         </table>
                       </div>
@@ -4372,70 +4282,78 @@ export const PortalPage: React.FC = () => {
 
                     {/* SECTION B: DETAIL HASIL BELAJAR & E-RAPOR ANAK DIDIK */}
                     <div className="bg-white border-2 border-[#087A48] rounded-2xl p-6 sm:p-8 space-y-6">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
-                        <div>
-                          <p className="text-xs font-bold text-[#087A48]">
-                            LAPORAN DETAIL CAPAIAN HASIL BELAJAR ANAK DIDIK · E-RAPOR DIGITAL
-                          </p>
-                          <h2 className="text-xl font-extrabold text-[#102B3F] mt-0.5">
-                            Detail Nilai Akademik: {verifiedStudent?.fullName} (Peringkat #
-                            {verifiedStudentRanking?.rank || '-'} di Kelas{' '}
-                            {verifiedStudent?.className})
+                      {!verifiedStudent ? (
+                        <div className="p-6 text-center space-y-2 text-xs text-slate-500">
+                          <h2 className="text-base font-extrabold text-[#102B3F]">
+                            Belum Ada Data Siswa Aktif &amp; E-Rapor Digital
                           </h2>
-                          <p className="text-xs text-slate-500">
-                            MTs NU NURUSSALAM KUDUS · NPSN: 20364157 · Akreditasi A · JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus · TA 2027/2028
+                          <p>
+                            Rincian nilai rapor digital anak didik akan tampil secara otomatis setelah siswa terdaftar aktif di SIAKAD dan nilai diinput oleh Guru atau Admin.
                           </p>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 no-print">
-                          <select
-                            aria-label="Pilih NISN Anak Didik"
-                            value={verifiedChildNisn}
-                            onChange={(e) => setVerifiedChildNisn(e.target.value)}
-                            className="px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg bg-white"
-                          >
-                            {students.map((s) => (
-                              <option key={s.id} value={s.nisn}>
-                                {s.fullName} (NISN: {s.nisn})
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setWaContactTarget({
-                                recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
-                                recipientRoleLabel: 'Layanan Administrasi & Akademik',
-                                phone: cms.topBar.whatsappDisplay,
-                                studentName: verifiedStudent?.fullName,
-                                defaultTemplateId: 'contact_admin',
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
-                          >
-                            <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
-                            <span>WA Admin ({cms.topBar.whatsappDisplay})</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleDownloadStudentReportTxt}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
-                          >
-                            <span>Unduh Transkrip (.TXT)</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => window.print()}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span>Cetak Rapor PDF</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {verifiedStudent && (
+                      ) : (
                         <>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+                            <div>
+                              <p className="text-xs font-bold text-[#087A48]">
+                                LAPORAN DETAIL CAPAIAN HASIL BELAJAR ANAK DIDIK · E-RAPOR DIGITAL
+                              </p>
+                              <h2 className="text-xl font-extrabold text-[#102B3F] mt-0.5">
+                                Detail Nilai Akademik: {verifiedStudent.fullName} (Peringkat #
+                                {verifiedStudentRanking?.rank || '-'} di Kelas{' '}
+                                {verifiedStudent.className})
+                              </h2>
+                              <p className="text-xs text-slate-500">
+                                MTs NU NURUSSALAM KUDUS · NPSN: 20364157 · Akreditasi A · JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus · TA 2027/2028
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 no-print">
+                              <select
+                                aria-label="Pilih NISN Anak Didik"
+                                value={verifiedChildNisn || verifiedStudent.nisn}
+                                onChange={(e) => setVerifiedChildNisn(e.target.value)}
+                                className="px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg bg-white"
+                              >
+                                {students.map((s) => (
+                                  <option key={s.id} value={s.nisn}>
+                                    {s.fullName} (NISN: {s.nisn})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWaContactTarget({
+                                    recipientName: 'Admin MTs NU NURUSSALAM KUDUS',
+                                    recipientRoleLabel: 'Layanan Administrasi & Akademik',
+                                    phone: cms.topBar.whatsappDisplay,
+                                    studentName: verifiedStudent.fullName,
+                                    defaultTemplateId: 'contact_admin',
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg cursor-pointer"
+                              >
+                                <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
+                                <span>WA Admin ({cms.topBar.whatsappDisplay})</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleDownloadStudentReportTxt}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
+                              >
+                                <span>Unduh Transkrip (.TXT)</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => window.print()}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span>Cetak Rapor PDF</span>
+                              </button>
+                            </div>
+                          </div>
                           {/* Student Biodata & Ranking Summary Grid */}
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 p-4 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs">
                             <div>
@@ -4557,7 +4475,7 @@ export const PortalPage: React.FC = () => {
                                 Rekap Kehadiran (Hadir)
                               </span>
                               <strong className="text-sm font-mono-tabular text-[#087A48]">
-                                {verifiedStudentGrades[0]?.attendanceHadir ?? 112} Hari
+                                {verifiedStudentGrades[0]?.attendanceHadir ?? 0} Hari
                                 Efektif
                               </strong>
                             </div>
@@ -4566,7 +4484,7 @@ export const PortalPage: React.FC = () => {
                                 Izin / Keperluan
                               </span>
                               <strong className="text-sm font-mono-tabular text-[#102B3F]">
-                                {verifiedStudentGrades[0]?.attendanceIzin ?? 1} Hari
+                                {verifiedStudentGrades[0]?.attendanceIzin ?? 0} Hari
                               </strong>
                             </div>
                             <div className="p-3.5 rounded-xl bg-[#F5F7F5] border border-slate-200">
@@ -4582,7 +4500,9 @@ export const PortalPage: React.FC = () => {
                                   Status Ketuntasan
                                 </span>
                                 <strong className="text-[#087A48]">
-                                  Tuntas Seluruh Kompetensi
+                                  {verifiedStudentGrades.length > 0
+                                    ? 'Tuntas Seluruh Kompetensi'
+                                    : 'Menunggu Input Nilai'}
                                 </strong>
                               </div>
                             </div>
@@ -4623,7 +4543,7 @@ export const PortalPage: React.FC = () => {
                             targetPhone: fonnteTargetPhone,
                             recipientName: fonnteRecipient,
                             type: 'selection_result',
-                            regNumber: 'SPMB-2027-1001-001',
+                            regNumber: spmbList[0]?.regNumber || 'SPMB-2027-0001',
                             statusLabel: 'LULUS SELEKSI & TERVERIFIKASI',
                           });
                           setLastFonntePreview(res.message);
@@ -4670,25 +4590,31 @@ export const PortalPage: React.FC = () => {
                         Audit Log Keamanan, RBAC &amp; Aktivitas Sistem ({auditLogs.length})
                       </h3>
                       <div className="space-y-2 max-h-72 overflow-y-auto">
-                        {auditLogs.map((log) => (
-                          <div
-                            key={log.id}
-                            className="p-3 rounded-xl bg-[#F5F7F5] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="space-y-0.5">
-                              <div className="font-mono-tabular font-bold text-[#087A48]">
-                                {log.action} · {log.channel}
-                              </div>
-                              <div className="text-[#102B3F] font-medium">
-                                {log.summary}
-                              </div>
-                            </div>
-                            <div className="text-right font-mono-tabular text-slate-500 shrink-0">
-                              <div>{log.actorName}</div>
-                              <div>{log.timestamp}</div>
-                            </div>
+                        {auditLogs.length === 0 ? (
+                          <div className="p-4 rounded-xl bg-[#F5F7F5] border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                            Belum ada catatan audit aktivitas sistem pada sesi ini.
                           </div>
-                        ))}
+                        ) : (
+                          auditLogs.map((log) => (
+                            <div
+                              key={log.id}
+                              className="p-3 rounded-xl bg-[#F5F7F5] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="space-y-0.5">
+                                <div className="font-mono-tabular font-bold text-[#087A48]">
+                                  {log.action} · {log.channel}
+                                </div>
+                                <div className="text-[#102B3F] font-medium">
+                                  {log.summary}
+                                </div>
+                              </div>
+                              <div className="text-right font-mono-tabular text-slate-500 shrink-0">
+                                <div>{log.actorName}</div>
+                                <div>{log.timestamp}</div>
+                              </div>
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
                   </div>

@@ -343,14 +343,14 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
   visionMission: {
     visionTitle: 'Visi & Misi Resmi MTs NU NURUSSALAM KUDUS',
     visionText:
-      '[Placeholder Resmi CMS] Rumusan Visi resmi MTs NU NURUSSALAM KUDUS dapat diisi dan disahkan secara langsung oleh Kepala Madrasah / Admin melalui Dashboard CMS.',
+      'Rumusan Visi resmi MTs NU NURUSSALAM KUDUS dapat diisi dan disahkan secara langsung oleh Kepala Madrasah / Admin melalui Dashboard CMS.',
     missionList: [
-      '[Placeholder Misi 01] Menyelenggarakan pendidikan keislaman dan akademik yang terstruktur sesuai kurikulum madrasah.',
-      '[Placeholder Misi 02] Membina akhlakul karimah, kedisiplinan ibadah, dan kecintaan terhadap Al-Qur’an dalam keseharian siswa.',
-      '[Placeholder Misi 03] Mengembangkan kecakapan literasi, numerasi, dan penguasaan teknologi informasi di Laboratorium Komputer.',
-      '[Placeholder Misi 04] Membangun sinergi harmonis antara madrasah, wali murid, dan masyarakat di Kabupaten Kudus.',
+      'Menyelenggarakan pendidikan keislaman dan akademik yang terstruktur sesuai kurikulum madrasah.',
+      'Membina akhlakul karimah, kedisiplinan ibadah, dan kecintaan terhadap Al-Qur’an dalam keseharian siswa.',
+      'Mengembangkan kecakapan literasi, numerasi, dan penguasaan teknologi informasi di Laboratorium Komputer.',
+      'Membangun sinergi harmonis antara madrasah, wali murid, dan masyarakat di Kabupaten Kudus.',
     ],
-    isPlaceholder: true,
+    isPlaceholder: false,
   },
   videoProfile: {
     kicker: '04. Dokumentasi Audiovisual',

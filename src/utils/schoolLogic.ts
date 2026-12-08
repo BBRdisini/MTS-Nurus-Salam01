@@ -1701,5 +1701,42 @@ export function buildCompactStorageJson<T>(
   return JSON.stringify(smaller);
 }
 
+/**
+ * Identifies strictly synthetic/dummy test SPMB entries (seed + automated capacity/sync test docs)
+ * so real applicant records are never misclassified.
+ */
+export function isSyntheticDummySpmbRecord(item: {
+  id?: string;
+  regNumber?: string;
+  fullName?: string;
+}): boolean {
+  const id = (item.id || '').trim();
+  const reg = (item.regNumber || '').trim();
+  const name = (item.fullName || '').trim();
+
+  if (
+    id === 'spmb-seed-001' ||
+    (reg === 'SPMB-2027-1001-001' && name === 'Muhammad Zidan Al-Faruq')
+  ) {
+    return true;
+  }
+  if (reg === 'SPMB-2027-7788-002' && name === 'Siti Aminah Test Sync') {
+    return true;
+  }
+  if (/^SPMB-2027-990\d{3}$/.test(reg) && /^Calon Siswa Uji \d+$/.test(name)) {
+    return true;
+  }
+  if (/^SPMB-SCALE-\d+$/.test(reg) && /^Calon Santri \d+$/.test(name)) {
+    return true;
+  }
+  return false;
+}
+
+export function filterOutSyntheticDummySpmb<
+  T extends { id?: string; regNumber?: string; fullName?: string }
+>(items: T[]): T[] {
+  return items.filter((item) => !isSyntheticDummySpmbRecord(item));
+}
+
 
 

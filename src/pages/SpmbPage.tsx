@@ -73,30 +73,6 @@ export const SpmbPage: React.FC = () => {
     }
   };
 
-  const handleQuickFillSampleApplicant = () => {
-    setForm({
-      fullName: 'Muhammad Raffa Al-Fatih',
-      nisn: '0128391088',
-      birthPlace: 'Kudus',
-      birthDate: '2014-08-17',
-      gender: 'L',
-      previousSchool: 'MI NU Banat / Gebog Kudus',
-      parentName: 'Bpk. H. Abdul Karim',
-      whatsapp: '082326110578',
-      address: 'Desa Besito, Kec. Gebog, Kab. Kudus, Jawa Tengah',
-      waveId: cms.spmbConfig.waves[0]?.id || 'gelombang-1',
-      paymentMethod: 'qris',
-      docKK: 'kartu_keluarga_raffa.pdf',
-      docAkta: 'akta_kelahiran_raffa.pdf',
-      docFoto: 'pas_foto_raffa_3x4.jpg',
-      docIjazah: 'skl_mi_gebog.pdf',
-    });
-    setErrors({});
-    showSpmbNotice(
-      'Contoh data calon peserta didik berhasil dimuat. Klik "Kirim Formulir Pendaftaran" untuk menerbitkan Nomor Pendaftaran & Bukti PDF.'
-    );
-  };
-
   const handleResetForm = () => {
     setForm({
       fullName: '',
@@ -335,13 +311,6 @@ export const SpmbPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleQuickFillSampleApplicant}
-                    className="px-3 py-1.5 text-xs font-bold text-[#087A48] bg-[#F5F7F5] hover:bg-slate-200 border border-[#087A48]/30 rounded-lg cursor-pointer"
-                  >
-                    Isi Contoh Data Pendaftar
-                  </button>
-                  <button
-                    type="button"
                     onClick={handleResetForm}
                     className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer"
                   >
@@ -570,33 +539,10 @@ export const SpmbPage: React.FC = () => {
 
               {/* Bagian C: Unggah Dokumen Persyaratan */}
               <div className="space-y-4 pt-4 border-t border-slate-200">
-                <div className="flex items-center justify-between">
+                <div>
                   <h3 className="text-xs font-bold text-[#087A48] uppercase tracking-wider">
                     C. Unggah Dokumen Persyaratan (PDF / JPG / PNG)
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm((p) => ({
-                        ...p,
-                        docKK: p.docKK || 'kartu_keluarga.pdf',
-                        docAkta: p.docAkta || 'akta_kelahiran.pdf',
-                        docFoto: p.docFoto || 'pas_foto_3x4.jpg',
-                        docIjazah: p.docIjazah || 'skl_madrasah.pdf',
-                      }));
-                      setErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.docKK;
-                        delete next.docAkta;
-                        delete next.docFoto;
-                        return next;
-                      });
-                      showSpmbNotice('Nama berkas dokumen persyaratan contoh berhasil dimuat.');
-                    }}
-                    className="text-xs font-semibold text-[#087A48] hover:underline cursor-pointer"
-                  >
-                    Gunakan Nama Berkas Contoh
-                  </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1002,7 +948,7 @@ export const SpmbPage: React.FC = () => {
                 <p className="text-xs text-slate-600 mt-1">
                   Masukkan Nomor Pendaftaran Unik (contoh:{' '}
                   <span className="font-mono-tabular font-bold">
-                    SPMB-2027-1001-001
+                    SPMB-2027-XXXX-001
                   </span>
                   ), NISN, atau Nama Siswa.
                 </p>

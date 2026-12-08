@@ -3,9 +3,11 @@ import {
   Activity,
   CheckCircle2,
   Copy,
+  Database,
   Download,
   FileJson,
   Globe,
+  LogIn,
   Power,
   RefreshCw,
   Search,
@@ -102,9 +104,15 @@ export const SuperAdminControlPanel: React.FC<SuperAdminControlPanelProps> = ({
     auditLogs,
     activeRole,
     activeApprovalStatus,
+    firebaseUser,
+    isCloudSyncing,
+    detectedCloudDummySpmbCount,
+    signInWithGoogle,
     updateSiteControl,
     applySuperAdminJsonImport,
     clearLoginActivities,
+    cleanupAllDummyData,
+    resetAllOperationalData,
   } = useSchool();
 
   // Maintenance editor draft
@@ -119,6 +127,7 @@ export const SuperAdminControlPanel: React.FC<SuperAdminControlPanelProps> = ({
   const [logFilter, setLogFilter] = useState<'all' | 'success' | 'attempts'>('all');
   const [logSearch, setLogSearch] = useState('');
   const [confirmClearLogs, setConfirmClearLogs] = useState(false);
+  const [confirmResetOps, setConfirmResetOps] = useState(false);
 
   // JSON generator / importer states
   const [jsonScope, setJsonScope] = useState<SuperAdminJsonScope>('full_system');
@@ -737,6 +746,115 @@ export const SuperAdminControlPanel: React.FC<SuperAdminControlPanelProps> = ({
             <CheckCircle2 className="w-4 h-4" />
             <span>Validasi &amp; Terapkan JSON ke Sistem</span>
           </button>
+        </div>
+      </div>
+
+      {/* CARD 4: PEMBERSIHAN DATA UJI & RESET DATABASE OPERASIONAL */}
+      <div
+        data-testid="superadmin-cleanup-panel"
+        className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+          <div>
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#087A48]">
+              <Database className="w-4 h-4" />
+              <span>PEMBERSIHAN DATABASE &amp; KESIAPAN PRODUKSI</span>
+            </div>
+            <h2 className="text-lg font-extrabold text-[#102B3F] mt-0.5">
+              Bersihkan Sisa Data Uji &amp; Reset Operasional
+            </h2>
+            <p className="text-xs text-slate-500">
+              Menghapus permanen sisa dokumen uji coba di Firebase Firestore serta mengosongkan data operasional bila ingin memulai tahun ajaran baru dari nol.
+            </p>
+          </div>
+
+          <div className="text-xs font-mono-tabular shrink-0">
+            {firebaseUser ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[#087A48] font-bold">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Google Admin: {firebaseUser.email}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await signInWithGoogle();
+                  if (res.ok) onSuccessToast(res.message);
+                  else onErrorToast(res.message);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#102B3F] hover:bg-slate-800 text-white font-bold cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Login Google Admin (kg18rn@gmail.com)</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {detectedCloudDummySpmbCount > 0 && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-3">
+            <span>
+              Terdeteksi{' '}
+              <strong className="font-mono-tabular">{detectedCloudDummySpmbCount}</strong>{' '}
+              dokumen uji coba lama di koleksi Firebase SPMB (sudah disembunyikan dari layar). Login dengan Google Admin untuk menghapusnya permanen dari cloud.
+            </span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            disabled={isCloudSyncing}
+            onClick={async () => {
+              const res = await cleanupAllDummyData();
+              if (res.ok) onSuccessToast(res.message);
+              else onErrorToast(res.message);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] disabled:opacity-50 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>
+              {isCloudSyncing ? 'Membersihkan...' : 'Bersihkan Sisa Data Uji & Log'}
+            </span>
+          </button>
+
+          {confirmResetOps ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-red-700">
+                Yakin kosongkan semua pendaftar, siswa, guru &amp; log?
+              </span>
+              <button
+                type="button"
+                disabled={isCloudSyncing}
+                onClick={async () => {
+                  const res = await resetAllOperationalData();
+                  setConfirmResetOps(false);
+                  if (res.ok) onSuccessToast(res.message);
+                  else onErrorToast(res.message);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-red-700 hover:bg-red-800 cursor-pointer disabled:opacity-50"
+              >
+                Ya, Reset Sekarang
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOps(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={isCloudSyncing}
+              onClick={() => setConfirmResetOps(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 cursor-pointer disabled:opacity-50"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>Reset Kosongkan Semua Data Operasional</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

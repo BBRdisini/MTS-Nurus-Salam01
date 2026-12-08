@@ -20,7 +20,7 @@ export function StudentQuickPicker<T extends SearchableStudentItem>({
   students,
   selectedNisn,
   onSelectNisn,
-  placeholder = 'Ketik No. NISN atau Nama anak didik (misal: 0128391001 atau Zidan)...',
+  placeholder = 'Ketik No. NISN atau Nama anak didik...',
   compact = false,
 }: StudentQuickPickerProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -38,7 +38,7 @@ export function StudentQuickPicker<T extends SearchableStudentItem>({
   const [isOpen, setIsOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
 
-  // Sync display text when selectedNisn is updated externally (e.g. "Isi Contoh Data", form reset, or edit modal open)
+  // Sync display text when selectedNisn is updated externally (e.g. form reset or edit modal open)
   useEffect(() => {
     if (selectedNisn !== lastExternalNisnRef.current) {
       lastExternalNisnRef.current = selectedNisn;

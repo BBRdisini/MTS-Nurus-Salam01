@@ -701,3 +701,26 @@ test('paginateItems, chunkArray, filterPortalAccounts, parseBulkAccountsInput, a
   const parsedCompact = JSON.parse(compactStr);
   assert.equal(parsedCompact.length, 200);
 });
+
+test('isSyntheticDummySpmbRecord detects only synthetic test/seed SPMB entries and preserves real applicants', async () => {
+  const { isSyntheticDummySpmbRecord, filterOutSyntheticDummySpmb } = await import('./schoolLogic');
+
+  const records = [
+    { id: 'spmb-seed-001', regNumber: 'SPMB-2027-1001-001', fullName: 'Muhammad Zidan Al-Faruq' },
+    { id: 'SPMB-2027-7788-002', regNumber: 'SPMB-2027-7788-002', fullName: 'Siti Aminah Test Sync' },
+    { id: 'SPMB-2027-990001', regNumber: 'SPMB-2027-990001', fullName: 'Calon Siswa Uji 1' },
+    { id: 'SPMB-2027-1088-002', regNumber: 'SPMB-2027-1088-002', fullName: 'Muhammad Raffa Al-Fatih' },
+    { id: 'SPMB-2027-990002', regNumber: 'SPMB-2027-990002', fullName: 'Ananda Putri Kinasih' },
+  ];
+
+  assert.equal(isSyntheticDummySpmbRecord(records[0]), true);
+  assert.equal(isSyntheticDummySpmbRecord(records[1]), true);
+  assert.equal(isSyntheticDummySpmbRecord(records[2]), true);
+  assert.equal(isSyntheticDummySpmbRecord(records[3]), false);
+  assert.equal(isSyntheticDummySpmbRecord(records[4]), false);
+
+  const cleaned = filterOutSyntheticDummySpmb(records);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].regNumber, 'SPMB-2027-1088-002');
+});
+

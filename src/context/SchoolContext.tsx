@@ -51,8 +51,10 @@ import {
   canManageAccountAndPassword,
   chunkArray,
   DEFAULT_SITE_MAINTENANCE,
+  filterOutSyntheticDummySpmb,
   formatFonnteNotificationMessage,
   generateSpmbRegNumber,
+  isSyntheticDummySpmbRecord,
   LoginActivityRecord,
   LoginAttemptStatus,
   mergeRemoteAndLocalById,
@@ -202,6 +204,7 @@ interface SchoolContextValue {
   siteControl: SiteMaintenanceConfig;
   loginActivities: LoginActivityRecord[];
   isCloudSyncing: boolean;
+  detectedCloudDummySpmbCount: number;
   setActiveRole: (role: UserRole) => void;
   setVerifiedChildNisn: (nisn: string) => void;
   updateSiteControl: (
@@ -223,6 +226,15 @@ interface SchoolContextValue {
     message: string;
   }>;
   refreshCloudCollectionData: () => Promise<void>;
+  cleanupAllDummyData: () => Promise<{
+    ok: boolean;
+    deletedCloudSpmb: number;
+    message: string;
+  }>;
+  resetAllOperationalData: () => Promise<{
+    ok: boolean;
+    message: string;
+  }>;
   clearLoginActivities: () => { ok: boolean; message: string };
   loginWithCredentials: (identifier: string, password: string) => {
     ok: boolean;
@@ -311,63 +323,7 @@ interface SchoolContextValue {
 
 const SchoolContext = createContext<SchoolContextValue | null>(null);
 
-const INITIAL_STUDENTS: StudentRecord[] = [
-  {
-    id: 'stu-1',
-    nisn: '0128391001',
-    fullName: 'Muhammad Zidan Al-Faruq',
-    gender: 'L',
-    className: 'VII-A',
-    academicYear: '2027/2028',
-    parentName: 'H. Ahmad Syafi’i',
-    whatsapp: '082326110578',
-    status: 'Aktif',
-  },
-  {
-    id: 'stu-2',
-    nisn: '0128391002',
-    fullName: 'Aisyah Nurul Izzah',
-    gender: 'P',
-    className: 'VII-A',
-    academicYear: '2027/2028',
-    parentName: 'Hj. Siti Khadijah',
-    whatsapp: '082326110578',
-    status: 'Aktif',
-  },
-  {
-    id: 'stu-3',
-    nisn: '0128391003',
-    fullName: 'Ahmad Faiz Habibi',
-    gender: 'L',
-    className: 'VII-A',
-    academicYear: '2027/2028',
-    parentName: 'Bpk. H. Mulyono',
-    whatsapp: '082326110578',
-    status: 'Aktif',
-  },
-  {
-    id: 'stu-4',
-    nisn: '0128391004',
-    fullName: 'Nabila Zahra Maulida',
-    gender: 'P',
-    className: 'VII-A',
-    academicYear: '2027/2028',
-    parentName: 'Bpk. Lukman Hakim',
-    whatsapp: '082326110578',
-    status: 'Aktif',
-  },
-  {
-    id: 'stu-5',
-    nisn: '0128391005',
-    fullName: 'Rizky Pratama Wijaya',
-    gender: 'L',
-    className: 'VII-A',
-    academicYear: '2027/2028',
-    parentName: 'Bpk. Hendra Wijaya',
-    whatsapp: '082326110578',
-    status: 'Aktif',
-  },
-];
+const INITIAL_STUDENTS: StudentRecord[] = [];
 
 const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
   {
@@ -381,7 +337,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     approvalStatus: 'approved',
     createdAt: '2026-11-28',
     approvedBy: 'System Bootstrap',
-    notes: 'Akses penuh seluruh modul, persetujuan akun, manajemen password, dan Fonnte Gateway',
+    notes: 'Akses penuh seluruh modul, kontrol web, manajemen akun/password, dan Fonnte Gateway',
   },
   {
     id: 'acc-admin',
@@ -394,7 +350,7 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     approvalStatus: 'approved',
     createdAt: '2026-11-28',
     approvedBy: 'Super Admin',
-    notes: 'Mengelola seluruh akun, persetujuan akun baru, lihat & edit password guru/siswa/wali murid, CMS, dan Akademik',
+    notes: 'Mengelola seluruh akun, persetujuan akun baru, CMS, SPMB, dan SIAKAD',
   },
   {
     id: 'acc-panitia',
@@ -409,601 +365,66 @@ const INITIAL_USER_ACCOUNTS: ManagedUserAccount[] = [
     approvedBy: 'Super Admin',
     notes: 'Khusus verifikasi pendaftaran SPMB & konversi calon siswa',
   },
-  {
-    id: 'acc-guru-1',
-    username: 'guru.arifin',
-    email: 'arifin@mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
-    role: 'guru',
-    password: 'GuruArifin27',
-    approvalStatus: 'approved',
-    createdAt: '2026-11-29',
-    approvedBy: 'Admin Madrasah',
-    notes: 'Guru Al-Qur’an Hadis & Fikih',
-  },
-  {
-    id: 'acc-guru-2',
-    username: 'guru.nisa',
-    email: 'nisa@mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Ibu Nisa Rahmawati, S.Kom.',
-    role: 'guru',
-    password: 'GuruNisa2027',
-    approvalStatus: 'approved',
-    createdAt: '2026-11-29',
-    approvedBy: 'Admin Madrasah',
-    notes: 'Guru Informatika & Wali Kelas VII-A',
-  },
-  {
-    id: 'acc-siswa-1',
-    username: 'siswa.zidan',
-    email: 'zidan@siswa.mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Muhammad Zidan Al-Faruq',
-    role: 'siswa',
-    password: 'SiswaZidan01',
-    approvalStatus: 'approved',
-    linkedNisn: '0128391001',
-    createdAt: '2026-11-29',
-    approvedBy: 'Admin Madrasah',
-    notes: 'Siswa Kelas VII-A (NISN: 0128391001)',
-  },
-  {
-    id: 'acc-siswa-2',
-    username: 'siswa.aisyah',
-    email: 'aisyah@siswa.mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Aisyah Nurul Izzah',
-    role: 'siswa',
-    password: 'SiswaAisyah02',
-    approvalStatus: 'approved',
-    linkedNisn: '0128391002',
-    createdAt: '2026-11-29',
-    approvedBy: 'Admin Madrasah',
-    notes: 'Siswa Kelas VII-A (NISN: 0128391002)',
-  },
-  {
-    id: 'acc-wali-1',
-    username: 'wali.syafii',
-    email: 'syafii@wali.mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'H. Ahmad Syafi’i (Wali dari M. Zidan Al-Faruq)',
-    role: 'wali_murid',
-    password: 'WaliZidan2027',
-    approvalStatus: 'approved',
-    linkedNisn: '0128391001',
-    createdAt: '2026-11-29',
-    approvedBy: 'Admin Madrasah',
-    notes: 'Wali Murid Kelas VII-A — Anak Didik: Muhammad Zidan Al-Faruq (0128391001)',
-  },
-  {
-    id: 'acc-wali-2',
-    username: 'wali.khadijah',
-    email: 'khadijah@wali.mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Hj. Siti Khadijah (Wali dari Aisyah Nurul Izzah)',
-    role: 'wali_murid',
-    password: 'WaliAisyah2027',
-    approvalStatus: 'approved',
-    linkedNisn: '0128391002',
-    createdAt: '2026-11-29',
-    approvedBy: 'Admin Madrasah',
-    notes: 'Wali Murid Kelas VII-A — Anak Didik: Aisyah Nurul Izzah (0128391002)',
-  },
-  {
-    id: 'acc-pending-wali-3',
-    username: 'wali.mulyono',
-    email: 'mulyono@wali.mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Bpk. H. Mulyono (Wali dari Ahmad Faiz Habibi)',
-    role: 'wali_murid',
-    password: 'WaliFaiz2027',
-    approvalStatus: 'pending',
-    linkedNisn: '0128391003',
-    createdAt: '2026-11-30',
-    notes: 'Pendaftaran akun baru Wali Murid — Menunggu persetujuan Super Admin / Admin',
-  },
-  {
-    id: 'acc-pending-guru-3',
-    username: 'guru.fauzan',
-    email: 'fauzan@mtsnurussalam.sch.id',
-    whatsapp: '082326110578',
-    fullName: 'Ust. Ahmad Fauzan, S.Pd.',
-    role: 'guru',
-    password: 'GuruFauzan27',
-    approvalStatus: 'pending',
-    createdAt: '2026-11-30',
-    notes: 'Pendaftaran akun baru Guru Matematika — Menunggu persetujuan Super Admin / Admin',
-  },
 ];
 
-const INITIAL_TEACHERS: TeacherRecord[] = [
-  {
-    id: 'tch-1',
-    nip: '198604122015031001',
-    fullName: 'Ust. Drs. H. M. Arifin, M.Pd.I',
-    subjectSpecialty: 'Al-Qur’an Hadis & Fikih',
-    roleTitle: 'Koordinator Kurikulum Keislaman',
-    phone: '+06282326110578',
-  },
-  {
-    id: 'tch-2',
-    nip: '199208192019032004',
-    fullName: 'Ibu Nisa Rahmawati, S.Kom.',
-    subjectSpecialty: 'Informatika & Literasi Digital',
-    roleTitle: 'Kepala Laboratorium Komputer',
-    phone: '+06282326110578',
-  },
-];
+const INITIAL_TEACHERS: TeacherRecord[] = [];
 
-const INITIAL_CLASSES: ClassRoomRecord[] = [
-  {
-    id: 'cls-7a',
-    name: 'VII-A',
-    gradeLevel: 'VII',
-    homeroomTeacher: 'Ibu Nisa Rahmawati, S.Kom.',
-    academicYear: '2027/2028',
-    scheduleSummary:
-      'Senin–Sabtu (07.00–13.45 WIB) · Tadarus Pagi & Praktikum Lab Komputer Rabu/Kamis',
-  },
-];
+const INITIAL_CLASSES: ClassRoomRecord[] = [];
 
-const INITIAL_SUBJECTS: SubjectRecord[] = [
-  {
-    id: 'sub-qh',
-    code: 'PAI-QH',
-    name: 'Al-Qur’an Hadis & Tahsin',
-    category: 'Keislaman',
-    curriculumFormat: 'Kurikulum Nasional Kemenag & Penguatan Madrasah',
-    kkm: 75,
-  },
-  {
-    id: 'sub-fq',
-    code: 'PAI-FQ',
-    name: 'Fikih Ibadah',
-    category: 'Keislaman',
-    curriculumFormat: 'Kurikulum Nasional Kemenag & Praktik Amaliyah',
-    kkm: 75,
-  },
-  {
-    id: 'sub-tik',
-    code: 'DIG-TIK',
-    name: 'Informatika & Literasi Digital',
-    category: 'Teknologi & Bahasa',
-    curriculumFormat:
-      'Praktikum Laboratorium Komputer (25% Tugas, 25% UTS, 30% UAS, 20% Praktik)',
-    kkm: 75,
-  },
-  {
-    id: 'sub-mtk',
-    code: 'UMM-MTK',
-    name: 'Matematika',
-    category: 'Akademik Umum',
-    curriculumFormat:
-      'Kurikulum Merdeka / Nasional (25% Tugas, 25% UTS, 30% UAS, 20% Proyek)',
-    kkm: 72,
-  },
-];
+const INITIAL_SUBJECTS: SubjectRecord[] = [];
 
-const INITIAL_GRADES: StudentGradeRecord[] = [
-  // 1. Aisyah Nurul Izzah (0128391002) - Rank 1 in VII-A (~93.2)
-  {
-    id: 'grd-201',
-    studentNisn: '0128391002',
-    studentName: 'Aisyah Nurul Izzah',
-    className: 'VII-A',
-    subjectCode: 'PAI-QH',
-    subjectName: 'Al-Qur’an Hadis & Tahsin',
-    semester: 'Ganjil 2027/2028',
-    tugas: 95,
-    uts: 93,
-    uas: 94,
-    praktik: 96,
-    finalScore: 94.4,
-    predicate: 'A',
-    description: 'Sangat Baik — Bacaan tartil sesuai makharijul huruf dan hafalan Juz 30 mutqin.',
-    attendanceHadir: 114,
-    attendanceIzin: 0,
-    attendanceSakit: 0,
-  },
-  {
-    id: 'grd-202',
-    studentNisn: '0128391002',
-    studentName: 'Aisyah Nurul Izzah',
-    className: 'VII-A',
-    subjectCode: 'PAI-FQ',
-    subjectName: 'Fikih Ibadah',
-    semester: 'Ganjil 2027/2028',
-    tugas: 94,
-    uts: 92,
-    uas: 93,
-    praktik: 95,
-    finalScore: 93.4,
-    predicate: 'A',
-    description: 'Sangat Baik — Menguasai tata cara thaharah dan shalat berjamaah dengan sempurna.',
-    attendanceHadir: 114,
-    attendanceIzin: 0,
-    attendanceSakit: 0,
-  },
-  {
-    id: 'grd-203',
-    studentNisn: '0128391002',
-    studentName: 'Aisyah Nurul Izzah',
-    className: 'VII-A',
-    subjectCode: 'DIG-TIK',
-    subjectName: 'Informatika & Literasi Digital',
-    semester: 'Ganjil 2027/2028',
-    tugas: 92,
-    uts: 90,
-    uas: 94,
-    praktik: 95,
-    finalScore: 92.7,
-    predicate: 'A',
-    description: 'Sangat Baik — Mahir mengoperasikan aplikasi perkantoran dan pengolahan data.',
-    attendanceHadir: 114,
-    attendanceIzin: 0,
-    attendanceSakit: 0,
-  },
-  {
-    id: 'grd-204',
-    studentNisn: '0128391002',
-    studentName: 'Aisyah Nurul Izzah',
-    className: 'VII-A',
-    subjectCode: 'UMM-MTK',
-    subjectName: 'Matematika',
-    semester: 'Ganjil 2027/2028',
-    tugas: 92,
-    uts: 91,
-    uas: 93,
-    praktik: 93,
-    finalScore: 92.3,
-    predicate: 'A',
-    description: 'Sangat Baik — Kemampuan penalaran aljabar dan aritmatika sosial sangat unggul.',
-    attendanceHadir: 114,
-    attendanceIzin: 0,
-    attendanceSakit: 0,
-  },
+const INITIAL_GRADES: StudentGradeRecord[] = [];
 
-  // 2. Muhammad Zidan Al-Faruq (0128391001) - Rank 2 in VII-A (~89.7)
-  {
-    id: 'grd-101',
-    studentNisn: '0128391001',
-    studentName: 'Muhammad Zidan Al-Faruq',
-    className: 'VII-A',
-    subjectCode: 'PAI-QH',
-    subjectName: 'Al-Qur’an Hadis & Tahsin',
-    semester: 'Ganjil 2027/2028',
-    tugas: 90,
-    uts: 88,
-    uas: 92,
-    praktik: 94,
-    finalScore: 90.9,
-    predicate: 'A',
-    description: 'Sangat Baik — Menguasai seluruh kompetensi tahsin dan tajwid dengan sangat memuaskan.',
-    attendanceHadir: 112,
-    attendanceIzin: 1,
-    attendanceSakit: 1,
-  },
-  {
-    id: 'grd-102',
-    studentNisn: '0128391001',
-    studentName: 'Muhammad Zidan Al-Faruq',
-    className: 'VII-A',
-    subjectCode: 'PAI-FQ',
-    subjectName: 'Fikih Ibadah',
-    semester: 'Ganjil 2027/2028',
-    tugas: 89,
-    uts: 88,
-    uas: 90,
-    praktik: 92,
-    finalScore: 89.7,
-    predicate: 'A',
-    description: 'Sangat Baik — Praktik ibadah fardhu dan sunnah dilaksanakan dengan tertib.',
-    attendanceHadir: 112,
-    attendanceIzin: 1,
-    attendanceSakit: 1,
-  },
-  {
-    id: 'grd-103',
-    studentNisn: '0128391001',
-    studentName: 'Muhammad Zidan Al-Faruq',
-    className: 'VII-A',
-    subjectCode: 'DIG-TIK',
-    subjectName: 'Informatika & Literasi Digital',
-    semester: 'Ganjil 2027/2028',
-    tugas: 88,
-    uts: 86,
-    uas: 90,
-    praktik: 92,
-    finalScore: 88.9,
-    predicate: 'A',
-    description: 'Sangat Baik — Menguasai praktikum laboratorium komputer dan presentasi digital.',
-    attendanceHadir: 112,
-    attendanceIzin: 1,
-    attendanceSakit: 1,
-  },
-  {
-    id: 'grd-104',
-    studentNisn: '0128391001',
-    studentName: 'Muhammad Zidan Al-Faruq',
-    className: 'VII-A',
-    subjectCode: 'UMM-MTK',
-    subjectName: 'Matematika',
-    semester: 'Ganjil 2027/2028',
-    tugas: 88,
-    uts: 87,
-    uas: 90,
-    praktik: 91,
-    finalScore: 89.0,
-    predicate: 'A',
-    description: 'Sangat Baik — Menyelesaikan pemecahan masalah himpunan dan bilangan bulat dengan tepat.',
-    attendanceHadir: 112,
-    attendanceIzin: 1,
-    attendanceSakit: 1,
-  },
-
-  // 3. Ahmad Faiz Habibi (0128391003) - Rank 3 in VII-A (~86.0)
-  {
-    id: 'grd-301',
-    studentNisn: '0128391003',
-    studentName: 'Ahmad Faiz Habibi',
-    className: 'VII-A',
-    subjectCode: 'PAI-QH',
-    subjectName: 'Al-Qur’an Hadis & Tahsin',
-    semester: 'Ganjil 2027/2028',
-    tugas: 87,
-    uts: 85,
-    uas: 88,
-    praktik: 89,
-    finalScore: 87.2,
-    predicate: 'B',
-    description: 'Baik — Menguasai hukum bacaan tajwid dasar dan aktif dalam tadarus pagi.',
-    attendanceHadir: 111,
-    attendanceIzin: 2,
-    attendanceSakit: 1,
-  },
-  {
-    id: 'grd-302',
-    studentNisn: '0128391003',
-    studentName: 'Ahmad Faiz Habibi',
-    className: 'VII-A',
-    subjectCode: 'PAI-FQ',
-    subjectName: 'Fikih Ibadah',
-    semester: 'Ganjil 2027/2028',
-    tugas: 86,
-    uts: 84,
-    uas: 86,
-    praktik: 88,
-    finalScore: 85.9,
-    predicate: 'B',
-    description: 'Baik — Memahami ketentuan bersuci dan tata cara shalat berjamaah.',
-    attendanceHadir: 111,
-    attendanceIzin: 2,
-    attendanceSakit: 1,
-  },
-  {
-    id: 'grd-303',
-    studentNisn: '0128391003',
-    studentName: 'Ahmad Faiz Habibi',
-    className: 'VII-A',
-    subjectCode: 'DIG-TIK',
-    subjectName: 'Informatika & Literasi Digital',
-    semester: 'Ganjil 2027/2028',
-    tugas: 85,
-    uts: 84,
-    uas: 86,
-    praktik: 87,
-    finalScore: 85.5,
-    predicate: 'B',
-    description: 'Baik — Mampu menyusun dokumen laporan digital di laboratorium komputer.',
-    attendanceHadir: 111,
-    attendanceIzin: 2,
-    attendanceSakit: 1,
-  },
-  {
-    id: 'grd-304',
-    studentNisn: '0128391003',
-    studentName: 'Ahmad Faiz Habibi',
-    className: 'VII-A',
-    subjectCode: 'UMM-MTK',
-    subjectName: 'Matematika',
-    semester: 'Ganjil 2027/2028',
-    tugas: 85,
-    uts: 84,
-    uas: 86,
-    praktik: 86,
-    finalScore: 85.3,
-    predicate: 'B',
-    description: 'Baik — Menguasai operasi bilangan bulat dan pecahan.',
-    attendanceHadir: 111,
-    attendanceIzin: 2,
-    attendanceSakit: 1,
-  },
-
-  // 4. Nabila Zahra Maulida (0128391004) - Rank 4 in VII-A (~82.8)
-  {
-    id: 'grd-401',
-    studentNisn: '0128391004',
-    studentName: 'Nabila Zahra Maulida',
-    className: 'VII-A',
-    subjectCode: 'PAI-QH',
-    subjectName: 'Al-Qur’an Hadis & Tahsin',
-    semester: 'Ganjil 2027/2028',
-    tugas: 84,
-    uts: 82,
-    uas: 85,
-    praktik: 86,
-    finalScore: 84.2,
-    predicate: 'B',
-    description: 'Baik — Hafalan surat pendek lancar, perlu peningkatan pada ketepatan mad.',
-    attendanceHadir: 110,
-    attendanceIzin: 2,
-    attendanceSakit: 2,
-  },
-  {
-    id: 'grd-402',
-    studentNisn: '0128391004',
-    studentName: 'Nabila Zahra Maulida',
-    className: 'VII-A',
-    subjectCode: 'PAI-FQ',
-    subjectName: 'Fikih Ibadah',
-    semester: 'Ganjil 2027/2028',
-    tugas: 83,
-    uts: 81,
-    uas: 83,
-    praktik: 85,
-    finalScore: 82.9,
-    predicate: 'B',
-    description: 'Baik — Memahami syarat dan rukun shalat wajib.',
-    attendanceHadir: 110,
-    attendanceIzin: 2,
-    attendanceSakit: 2,
-  },
-  {
-    id: 'grd-403',
-    studentNisn: '0128391004',
-    studentName: 'Nabila Zahra Maulida',
-    className: 'VII-A',
-    subjectCode: 'DIG-TIK',
-    subjectName: 'Informatika & Literasi Digital',
-    semester: 'Ganjil 2027/2028',
-    tugas: 82,
-    uts: 80,
-    uas: 83,
-    praktik: 84,
-    finalScore: 82.2,
-    predicate: 'B',
-    description: 'Baik — Menguasai dasar pengetikan dan pencarian informasi edukatif.',
-    attendanceHadir: 110,
-    attendanceIzin: 2,
-    attendanceSakit: 2,
-  },
-  {
-    id: 'grd-404',
-    studentNisn: '0128391004',
-    studentName: 'Nabila Zahra Maulida',
-    className: 'VII-A',
-    subjectCode: 'UMM-MTK',
-    subjectName: 'Matematika',
-    semester: 'Ganjil 2027/2028',
-    tugas: 82,
-    uts: 81,
-    uas: 82,
-    praktik: 82,
-    finalScore: 81.8,
-    predicate: 'B',
-    description: 'Baik — Memenuhi kriteria ketuntasan konsep perbandingan.',
-    attendanceHadir: 110,
-    attendanceIzin: 2,
-    attendanceSakit: 2,
-  },
-
-  // 5. Rizky Pratama Wijaya (0128391005) - Rank 5 in VII-A (~79.1)
-  {
-    id: 'grd-501',
-    studentNisn: '0128391005',
-    studentName: 'Rizky Pratama Wijaya',
-    className: 'VII-A',
-    subjectCode: 'PAI-QH',
-    subjectName: 'Al-Qur’an Hadis & Tahsin',
-    semester: 'Ganjil 2027/2028',
-    tugas: 80,
-    uts: 78,
-    uas: 80,
-    praktik: 82,
-    finalScore: 79.9,
-    predicate: 'B',
-    description: 'Baik — Aktif mengikuti bimbingan tahsin sore madrasah.',
-    attendanceHadir: 109,
-    attendanceIzin: 3,
-    attendanceSakit: 2,
-  },
-  {
-    id: 'grd-502',
-    studentNisn: '0128391005',
-    studentName: 'Rizky Pratama Wijaya',
-    className: 'VII-A',
-    subjectCode: 'PAI-FQ',
-    subjectName: 'Fikih Ibadah',
-    semester: 'Ganjil 2027/2028',
-    tugas: 79,
-    uts: 78,
-    uas: 79,
-    praktik: 81,
-    finalScore: 79.2,
-    predicate: 'B',
-    description: 'Baik — Menguasai praktik wudhu dan tayamum.',
-    attendanceHadir: 109,
-    attendanceIzin: 3,
-    attendanceSakit: 2,
-  },
-  {
-    id: 'grd-503',
-    studentNisn: '0128391005',
-    studentName: 'Rizky Pratama Wijaya',
-    className: 'VII-A',
-    subjectCode: 'DIG-TIK',
-    subjectName: 'Informatika & Literasi Digital',
-    semester: 'Ganjil 2027/2028',
-    tugas: 78,
-    uts: 77,
-    uas: 80,
-    praktik: 80,
-    finalScore: 78.8,
-    predicate: 'B',
-    description: 'Baik — Mengikuti praktikum komputer dengan tertib.',
-    attendanceHadir: 109,
-    attendanceIzin: 3,
-    attendanceSakit: 2,
-  },
-  {
-    id: 'grd-504',
-    studentNisn: '0128391005',
-    studentName: 'Rizky Pratama Wijaya',
-    className: 'VII-A',
-    subjectCode: 'UMM-MTK',
-    subjectName: 'Matematika',
-    semester: 'Ganjil 2027/2028',
-    tugas: 78,
-    uts: 77,
-    uas: 79,
-    praktik: 79,
-    finalScore: 78.3,
-    predicate: 'B',
-    description: 'Baik — Memenuhi KKM mata pelajaran Matematika.',
-    attendanceHadir: 109,
-    attendanceIzin: 3,
-    attendanceSakit: 2,
-  },
-];
-
-const INITIAL_SPMB: SpmbApplicantRecord[] = [
-  {
-    id: 'spmb-seed-001',
-    regNumber: 'SPMB-2027-1001-001',
-    applicantUid: 'seed-applicant',
-    fullName: 'Muhammad Zidan Al-Faruq',
-    nisn: '0128391001',
-    birthPlace: 'Kudus',
-    birthDate: '2014-04-18',
-    gender: 'L',
-    previousSchool: 'MI NU Gebog Kudus',
-    parentName: 'H. Ahmad Syafi’i',
-    whatsapp: '+06282326110578',
-    address: 'Kecamatan Gebog, Kabupaten Kudus, Jawa Tengah',
-    waveId: 'gelombang-1',
-    paymentMethod: 'qris',
-    paymentStatus: 'lunas',
-    selectionStatus: 'terverifikasi',
-    documentsSummary:
-      'KK: kk_faruq.pdf · Akta: akta_faruq.pdf · Foto: foto_faruq.jpg · SKL: skl_faruq.pdf',
-    convertedToStudent: false,
-    createdAt: '2026-11-30',
-  },
-];
+const INITIAL_SPMB: SpmbApplicantRecord[] = [];
 
 export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // One-time browser storage purge of legacy dummy seed/test IDs so fresh production deploys start clean
+  useState(() => {
+    try {
+      if (localStorage.getItem('mts_nu_ns_clean_prod_v1') !== '1') {
+        const legacyAccountIds = new Set([
+          'acc-guru-1',
+          'acc-guru-2',
+          'acc-siswa-1',
+          'acc-siswa-2',
+          'acc-wali-1',
+          'acc-wali-2',
+          'acc-pending-wali-3',
+          'acc-pending-guru-3',
+        ]);
+        const legacyStudentIds = new Set(['stu-1', 'stu-2', 'stu-3', 'stu-4', 'stu-5']);
+        const legacyTeacherIds = new Set(['tch-1', 'tch-2']);
+        const legacyClassIds = new Set(['cls-7a']);
+        const legacySubjectIds = new Set(['sub-qh', 'sub-fq', 'sub-tik', 'sub-mtk']);
+
+        const cleanArr = <T extends { id?: string }>(key: string, pred: (item: T) => boolean) => {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            localStorage.setItem(key, JSON.stringify(parsed.filter(pred)));
+          }
+        };
+
+        cleanArr<ManagedUserAccount>('mts_nu_ns_accounts_v4', (a) => !legacyAccountIds.has(a.id));
+        cleanArr<SpmbApplicantRecord>('mts_nu_ns_spmb_v4', (s) => !isSyntheticDummySpmbRecord(s));
+        cleanArr<StudentRecord>('mts_nu_ns_students_v4', (s) => !legacyStudentIds.has(s.id));
+        cleanArr<TeacherRecord>('mts_nu_ns_teachers_v4', (t) => !legacyTeacherIds.has(t.id));
+        cleanArr<ClassRoomRecord>('mts_nu_ns_classes_v3', (c) => !legacyClassIds.has(c.id));
+        cleanArr<SubjectRecord>('mts_nu_ns_subjects_v3', (s) => !legacySubjectIds.has(s.id));
+        cleanArr<StudentGradeRecord>(
+          'mts_nu_ns_grades_v3',
+          (g) => !/^grd-(10[1-4]|20[1-4]|30[1-4]|40[1-4]|50[1-4])$/.test(g.id || '')
+        );
+        localStorage.removeItem('mts_nu_ns_login_logs_v1');
+        localStorage.setItem('mts_nu_ns_clean_prod_v1', '1');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
+
   const [cms, setCms] = useState<MadrasahCmsState>(() => {
     try {
       const cached = localStorage.getItem('mts_nu_ns_cms_v5');
@@ -1084,13 +505,16 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // ignore
     }
-    return '0128391001';
+    return '';
   });
 
   const [spmbList, setSpmbList] = useState<SpmbApplicantRecord[]>(() => {
     try {
       const cached = localStorage.getItem('mts_nu_ns_spmb_v4');
-      if (cached) return JSON.parse(cached);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return filterOutSyntheticDummySpmb(parsed);
+      }
     } catch {
       // ignore
     }
@@ -1102,7 +526,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cached = localStorage.getItem('mts_nu_ns_students_v4');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -1114,7 +538,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cached = localStorage.getItem('mts_nu_ns_teachers_v4');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -1126,7 +550,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cached = localStorage.getItem('mts_nu_ns_classes_v3');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -1138,7 +562,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cached = localStorage.getItem('mts_nu_ns_subjects_v3');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -1150,26 +574,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cached = localStorage.getItem('mts_nu_ns_grades_v3');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
     }
     return INITIAL_GRADES;
   });
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
-    {
-      id: 'log-init-1',
-      actorName: 'Sistem Keamanan Madrasah',
-      role: 'super_admin',
-      action: 'FIRESTORE_RULES_VERIFIED',
-      targetId: 'firestore.rules',
-      summary:
-        'Aturan keamanan Eight Pillars Firestore, persetujuan akun baru (pending approval), RBAC 6-role, dan proteksi token Fonnte aktif.',
-      timestamp: '2026-11-30 20:25 WIB',
-      channel: 'Firestore',
-    },
-  ]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const [siteControl, setSiteControl] = useState<SiteMaintenanceConfig>(() => {
     try {
@@ -1197,6 +609,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+  const [detectedCloudDummySpmbCount, setDetectedCloudDummySpmbCount] = useState(0);
 
   useEffect(() => {
     try {
@@ -1346,6 +759,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const didBackfillSpmbRef = useRef(false);
   const removedPortalAccountIdsRef = useRef<Set<string>>(new Set());
   const removedAcademicIdsRef = useRef<Set<string>>(new Set());
+  const removedSpmbIdsRef = useRef<Set<string>>(new Set());
+  const didAutoCleanCloudDummyRef = useRef(false);
 
   const isBootstrappedGoogleAdmin = Boolean(
     firebaseUser && firebaseUser.email === 'kg18rn@gmail.com' && firebaseUser.emailVerified
@@ -1587,20 +1002,63 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const q = query(collection(db, 'spmb_registrations'), ...baseConstraints, limit(2500));
 
+    const applyCleanSnapshot = (allDocs: QueryDocumentSnapshot[]) => {
+      const mapped = allDocs.map(mapSpmbDoc);
+      const dummyDocs = mapped.filter((item) => isSyntheticDummySpmbRecord(item));
+      setDetectedCloudDummySpmbCount(dummyDocs.length);
+      const cleanRemote = filterOutSyntheticDummySpmb(mapped);
+      const hasRemovals = removedSpmbIdsRef.current.size > 0;
+      if (cleanRemote.length > 0 || hasRemovals) {
+        setSpmbList((prev) => {
+          const filteredPrev = filterOutSyntheticDummySpmb(prev).filter(
+            (p) => !removedSpmbIdsRef.current.has(p.regNumber) && !removedSpmbIdsRef.current.has(p.id)
+          );
+          return mergeRemoteAndLocalSpmb(cleanRemote, filteredPrev);
+        });
+      }
+
+      // Auto-purge residual test docs from Firestore when Google Super Admin is signed in
+      if (
+        isBootstrappedGoogleAdmin &&
+        dummyDocs.length > 0 &&
+        !didAutoCleanCloudDummyRef.current
+      ) {
+        didAutoCleanCloudDummyRef.current = true;
+        void (async () => {
+          for (const chunk of chunkArray(dummyDocs, 200)) {
+            try {
+              const delBatch = writeBatch(db);
+              for (const item of chunk) {
+                const regKey = item.regNumber || item.id;
+                if (!regKey) continue;
+                delBatch.delete(doc(db, 'spmb_registrations', regKey));
+                delBatch.delete(doc(db, 'spmb_public_status', regKey));
+              }
+              await delBatch.commit();
+            } catch (err) {
+              console.warn('Auto-clean dummy SPMB notice:', err);
+            }
+          }
+          setDetectedCloudDummySpmbCount(0);
+        })();
+      }
+    };
+
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        const remoteItems = snapshot.docs.map(mapSpmbDoc);
-        if (remoteItems.length > 0) {
-          setSpmbList((prev) => mergeRemoteAndLocalSpmb(remoteItems, prev));
-        }
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'removed') {
+            removedSpmbIdsRef.current.add(change.doc.id);
+          } else {
+            removedSpmbIdsRef.current.delete(change.doc.id);
+          }
+        });
+        applyCleanSnapshot(snapshot.docs);
         if (snapshot.docs.length >= 2500) {
           void fetchPaginatedFirestoreDocs('spmb_registrations', baseConstraints, 5000).then(
             (allDocs) => {
-              const allItems = allDocs.map(mapSpmbDoc);
-              if (allItems.length > 0) {
-                setSpmbList((prev) => mergeRemoteAndLocalSpmb(allItems, prev));
-              }
+              if (allDocs.length > 0) applyCleanSnapshot(allDocs);
             }
           );
         }
@@ -2185,7 +1643,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       approvalStatus: 'pending',
       linkedNisn:
         input.role === 'siswa' || input.role === 'wali_murid'
-          ? input.linkedNisn || students[0]?.nisn || '0128391001'
+          ? input.linkedNisn || students[0]?.nisn || ''
           : undefined,
       createdAt: new Date().toISOString().slice(0, 10),
       notes:
@@ -2439,7 +1897,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       approvedBy: approverLabel,
       linkedNisn:
         input.role === 'siswa' || input.role === 'wali_murid'
-          ? input.linkedNisn || students[0]?.nisn || '0128391001'
+          ? input.linkedNisn || students[0]?.nisn || ''
           : undefined,
       createdAt: new Date().toISOString().slice(0, 10),
       notes:
@@ -2941,20 +2399,23 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const directSnap = await getDoc(doc(db, 'spmb_public_status', upperCandidate));
         if (directSnap.exists()) {
           const found = toRecordFromPublic(directSnap.data(), directSnap.id);
-          setSpmbList((prev) => mergeRemoteAndLocalSpmb([found], prev));
-          return found;
+          if (!isSyntheticDummySpmbRecord(found)) {
+            setSpmbList((prev) => mergeRemoteAndLocalSpmb([found], prev));
+            return found;
+          }
         }
       }
 
       if (/^[0-9]{5,20}$/.test(clean)) {
         const nisnSnap = await getDocs(
-          query(collection(db, 'spmb_public_status'), where('nisn', '==', clean), limit(5))
+          query(collection(db, 'spmb_public_status'), where('nisn', '==', clean), limit(10))
         );
-        if (!nisnSnap.empty) {
-          const firstDoc = nisnSnap.docs[0];
-          const found = toRecordFromPublic(firstDoc.data(), firstDoc.id);
-          setSpmbList((prev) => mergeRemoteAndLocalSpmb([found], prev));
-          return found;
+        const firstReal = nisnSnap.docs
+          .map((d) => toRecordFromPublic(d.data(), d.id))
+          .find((item) => !isSyntheticDummySpmbRecord(item));
+        if (firstReal) {
+          setSpmbList((prev) => mergeRemoteAndLocalSpmb([firstReal], prev));
+          return firstReal;
         }
       }
     } catch (err) {
@@ -3470,7 +2931,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const validRecords = records.filter(
       (r) =>
         r &&
-        r.id !== 'spmb-seed-001' &&
+        !isSyntheticDummySpmbRecord(r) &&
         /^[A-Z0-9\-]{5,40}$/.test(r.regNumber || '') &&
         /^[0-9]{5,20}$/.test((r.nisn || '').trim())
     );
@@ -3921,6 +3382,191 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const cleanupAllDummyData: SchoolContextValue['cleanupAllDummyData'] = async () => {
+    if (!canAccessSuperAdminTools(activeRole, activeApprovalStatus) && !isBootstrappedGoogleAdmin) {
+      return {
+        ok: false,
+        deletedCloudSpmb: 0,
+        message: 'Akses ditolak: Hanya Super Admin yang dapat membersihkan data dummy.',
+      };
+    }
+
+    setIsCloudSyncing(true);
+    let deletedCloudSpmb = 0;
+
+    try {
+      // 1. Clean browser state from any legacy dummy records
+      setSpmbList((prev) => filterOutSyntheticDummySpmb(prev));
+      setLoginActivities([]);
+      try {
+        localStorage.removeItem('mts_nu_ns_login_logs_v1');
+      } catch {
+        // ignore
+      }
+
+      // 2. Clean login_activities in Firestore
+      try {
+        const logDocs = await fetchPaginatedFirestoreDocs(
+          'login_activities',
+          [where('monitorScope', '==', LOGIN_MONITOR_SCOPE)],
+          5000
+        );
+        for (const chunk of chunkArray(logDocs, 400)) {
+          const b = writeBatch(db);
+          chunk.forEach((d) => b.delete(d.ref));
+          await b.commit();
+        }
+      } catch (err) {
+        console.warn('Cleanup login_activities notice:', err);
+      }
+
+      // 3. Clean synthetic dummy SPMB docs in Firestore (requires verified Google Admin)
+      if (isBootstrappedGoogleAdmin) {
+        const spmbDocs = await fetchPaginatedFirestoreDocs('spmb_registrations', [], 5000);
+        const dummySpmbDocs = spmbDocs.filter((d) =>
+          isSyntheticDummySpmbRecord({
+            id: d.id,
+            regNumber: String(d.data().regNumber || d.id),
+            fullName: String(d.data().fullName || ''),
+          })
+        );
+        for (const chunk of chunkArray(dummySpmbDocs, 200)) {
+          const b = writeBatch(db);
+          chunk.forEach((d) => {
+            const regKey = String(d.data().regNumber || d.id);
+            b.delete(doc(db, 'spmb_registrations', d.id));
+            b.delete(doc(db, 'spmb_public_status', regKey));
+            removedSpmbIdsRef.current.add(d.id);
+          });
+          await b.commit();
+          deletedCloudSpmb += chunk.length;
+        }
+        setDetectedCloudDummySpmbCount(0);
+      } else {
+        return {
+          ok: true,
+          deletedCloudSpmb: 0,
+          message:
+            'Data dummy lokal & log login dibersihkan. Login dengan Google Admin (kg18rn@gmail.com) untuk menghapus permanen sisa dokumen uji di Firebase Firestore.',
+        };
+      }
+
+      return {
+        ok: true,
+        deletedCloudSpmb,
+        message: `Pembersihan selesai! ${deletedCloudSpmb} data uji SPMB & log dummy telah dihapus permanen dari Firebase Firestore.`,
+      };
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
+
+  const resetAllOperationalData: SchoolContextValue['resetAllOperationalData'] = async () => {
+    if (!canAccessSuperAdminTools(activeRole, activeApprovalStatus) && !isBootstrappedGoogleAdmin) {
+      return {
+        ok: false,
+        message: 'Akses ditolak: Hanya Super Admin yang dapat mereset data operasional.',
+      };
+    }
+
+    setIsCloudSyncing(true);
+    try {
+      const keepOperatorIds = new Set(['acc-superadmin', 'acc-admin', 'acc-panitia']);
+      setUserAccounts((prev) => prev.filter((a) => keepOperatorIds.has(a.id)));
+      setSpmbList([]);
+      setStudents([]);
+      setTeachers([]);
+      setClasses([]);
+      setSubjects([]);
+      setGrades([]);
+      setLoginActivities([]);
+      setAuditLogs([]);
+      setVerifiedChildNisn('');
+
+      // Clear local caches so clean empty state persists immediately
+      try {
+        [
+          'mts_nu_ns_spmb_v4',
+          'mts_nu_ns_students_v4',
+          'mts_nu_ns_teachers_v4',
+          'mts_nu_ns_classes_v3',
+          'mts_nu_ns_subjects_v3',
+          'mts_nu_ns_grades_v3',
+          'mts_nu_ns_login_logs_v1',
+        ].forEach((k) => localStorage.removeItem(k));
+      } catch {
+        // ignore
+      }
+
+      // Delete cloud collections in chunks
+      const accDocs = await fetchPaginatedFirestoreDocs(
+        'portal_accounts',
+        [where('portalScope', '==', PORTAL_STAFF_SCOPE)],
+        5000
+      );
+      for (const chunk of chunkArray(
+        accDocs.filter((d) => !keepOperatorIds.has(d.id) && d.data().role !== 'super_admin'),
+        400
+      )) {
+        const b = writeBatch(db);
+        chunk.forEach((d) => {
+          removedPortalAccountIdsRef.current.add(d.id);
+          b.delete(d.ref);
+        });
+        await b.commit();
+      }
+
+      const acadDocs = await fetchPaginatedFirestoreDocs(
+        'academic_records',
+        [where('academicScope', '==', ACADEMIC_SYNC_SCOPE)],
+        5000
+      );
+      for (const chunk of chunkArray(acadDocs, 400)) {
+        const b = writeBatch(db);
+        chunk.forEach((d) => {
+          removedAcademicIdsRef.current.add(d.id);
+          b.delete(d.ref);
+        });
+        await b.commit();
+      }
+
+      const logDocs = await fetchPaginatedFirestoreDocs(
+        'login_activities',
+        [where('monitorScope', '==', LOGIN_MONITOR_SCOPE)],
+        5000
+      );
+      for (const chunk of chunkArray(logDocs, 400)) {
+        const b = writeBatch(db);
+        chunk.forEach((d) => b.delete(d.ref));
+        await b.commit();
+      }
+
+      if (isBootstrappedGoogleAdmin) {
+        const spmbDocs = await fetchPaginatedFirestoreDocs('spmb_registrations', [], 5000);
+        for (const chunk of chunkArray(spmbDocs, 200)) {
+          const b = writeBatch(db);
+          chunk.forEach((d) => {
+            const regKey = String(d.data().regNumber || d.id);
+            removedSpmbIdsRef.current.add(d.id);
+            b.delete(doc(db, 'spmb_registrations', d.id));
+            b.delete(doc(db, 'spmb_public_status', regKey));
+          });
+          await b.commit();
+        }
+        setDetectedCloudDummySpmbCount(0);
+      }
+
+      return {
+        ok: true,
+        message: isBootstrappedGoogleAdmin
+          ? 'Seluruh data operasional (SPMB, Siswa, Guru, Kelas, Mapel, Nilai, Akun Non-Operator & Log) telah dikosongkan dan website siap digunakan.'
+          : 'Data lokal, akun non-operator, SIAKAD & log telah dikosongkan. Masuk via Google Admin (kg18rn@gmail.com) jika ingin menghapus permanen pendaftar SPMB di Firebase.',
+      };
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
+
   const clearLoginActivities: SchoolContextValue['clearLoginActivities'] = () => {
     if (!canAccessSuperAdminTools(activeRole, activeApprovalStatus)) {
       return {
@@ -3962,6 +3608,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         siteControl,
         loginActivities,
         isCloudSyncing,
+        detectedCloudDummySpmbCount,
         setActiveRole,
         setVerifiedChildNisn,
         updateSiteControl,
@@ -3969,6 +3616,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         bulkImportAccounts,
         syncAllLocalRecordsToFirebase,
         refreshCloudCollectionData,
+        cleanupAllDummyData,
+        resetAllOperationalData,
         clearLoginActivities,
         loginWithCredentials,
         registerNewAccount,
