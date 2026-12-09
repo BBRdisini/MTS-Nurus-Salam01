@@ -1658,8 +1658,10 @@ export const HomePage: React.FC = () => {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#087A48] hover:underline mt-2"
                   >
-                    <span>{cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${cms.contact.mapsEmbedQuery}`}</span>
-                    <ExternalLink className="w-3 h-3" />
+                    <span>
+                      Buka Pin Resmi MTs NU Nurussalam ({cms.contact.mapsEmbedQuery})
+                    </span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
                 </div>
 
@@ -1740,7 +1742,7 @@ export const HomePage: React.FC = () => {
             <div className="lg:col-span-7 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 min-h-[340px]">
               <iframe
                 title={`Peta Lokasi ${cms.schoolIdentity.schoolName} (${cms.contact.mapsEmbedQuery})`}
-                src={`https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}&output=embed`}
+                src={`https://www.google.com/maps?q=${encodeURIComponent(cms.contact.mapsEmbedQuery)}&t=k&z=19&hl=id&output=embed`}
                 className="w-full h-full min-h-[340px]"
                 loading="lazy"
                 sandbox="allow-scripts allow-same-origin"

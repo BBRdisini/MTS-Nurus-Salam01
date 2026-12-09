@@ -203,7 +203,7 @@ export const SpmbPage: React.FC = () => {
       `Dokumen Terunggah : ${record.documentsSummary}`,
       '====================================================================',
       `Kontak Sekretariat: WhatsApp ${cms.topBar.whatsappDisplay}`,
-      'Lokasi Maps       : https://www.google.com/maps?q=-6.7542,110.8429',
+      `Lokasi Maps       : ${cms.contact.mapsDirectUrl || `https://www.google.com/maps?q=${cms.contact.mapsEmbedQuery}`}`,
     ].join('\n');
 
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });

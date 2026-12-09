@@ -676,10 +676,12 @@ export const INITIAL_CMS_STATE: MadrasahCmsState = {
     fullAddress: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
   },
   contact: {
-    addressNote: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah · Titik Koordinat: -6.7542, 110.8429',
+    addressNote:
+      'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah · Titik Koordinat: -6.754232, 110.8431152',
     districtLabel: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
-    mapsEmbedQuery: '-6.7542,110.8429',
-    mapsDirectUrl: 'https://www.google.com/maps?q=-6.7542,110.8429',
+    mapsEmbedQuery: '-6.754232,110.8431152',
+    mapsDirectUrl:
+      'https://www.google.com/maps/place/MTs+NU+Nurussalam/@-6.7542328,110.8431082,87m/data=!3m1!1e3!4m12!1m5!3m4!2zNsKwNDUnMTUuMSJTIDExMMKwNTAnMzQuNCJF!8m2!3d-6.7542!4d110.8429!3m5!1s0x2e70db0686a5e2f3:0x714ceb6b571a9d5b!8m2!3d-6.754232!4d110.8431152!16s%2Fg%2F1hm417rkq?entry=ttu&g_ep=EgoyMDI2MTIwNy4wIKXMDSoASAFQAw%3D%3D',
     operationalHours: 'Senin – Sabtu · 07.00 – 14.00 WIB (Atau sesuai ketetapan madrasah)',
   },
   footer: {
@@ -861,10 +863,23 @@ export function mergeCmsWithDefaults(raw: Partial<MadrasahCmsState> | null | und
     ...INITIAL_CMS_STATE.contact,
     ...(cleanRaw.contact || {}),
   };
-  if (mergedContact.mapsDirectUrl) {
+  const legacyEmbed = (mergedContact.mapsEmbedQuery || '').replace(/\s+/g, '');
+  if (!legacyEmbed || legacyEmbed === '-6.7542,110.8429') {
+    mergedContact.mapsEmbedQuery = INITIAL_CMS_STATE.contact.mapsEmbedQuery;
+  }
+  const legacyAddressNote = (mergedContact.addressNote || '').trim();
+  if (legacyAddressNote.includes('-6.7542, 110.8429')) {
+    mergedContact.addressNote = INITIAL_CMS_STATE.contact.addressNote;
+  }
+  if (
+    !mergedContact.mapsDirectUrl ||
+    mergedContact.mapsDirectUrl.trim() === 'https://www.google.com/maps?q=-6.7542,110.8429'
+  ) {
+    mergedContact.mapsDirectUrl = INITIAL_CMS_STATE.contact.mapsDirectUrl;
+  } else {
     mergedContact.mapsDirectUrl = sanitizeExternalUrl(
       mergedContact.mapsDirectUrl,
-      INITIAL_CMS_STATE.contact.mapsDirectUrl || 'https://www.google.com/maps?q=-6.7542,110.8429'
+      INITIAL_CMS_STATE.contact.mapsDirectUrl
     );
   }
 

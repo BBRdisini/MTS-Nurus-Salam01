@@ -909,5 +909,38 @@ test('getSpmbTrackingSummary computes accurate 4-stage timeline and instructions
   assert.equal(rejectedPayment.steps[1].state, 'error');
 });
 
+test('mergeCmsWithDefaults upgrades legacy imprecise map coordinates to precise MTs NU Nurussalam place link', async () => {
+  const { INITIAL_CMS_STATE, mergeCmsWithDefaults } = await import('../data/initialCmsData');
+
+  const upgraded = mergeCmsWithDefaults({
+    contact: {
+      addressNote:
+        'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah · Titik Koordinat: -6.7542, 110.8429',
+      districtLabel: 'JL. RAYA BESITO NO. 47 A RT. 4 RW. V, Kec. Gebog, Kab. Kudus, Prov. Jawa Tengah',
+      mapsEmbedQuery: '-6.7542,110.8429',
+      mapsDirectUrl: 'https://www.google.com/maps?q=-6.7542,110.8429',
+      operationalHours: 'Senin – Sabtu',
+    },
+  });
+
+  assert.equal(upgraded.contact.mapsEmbedQuery, '-6.754232,110.8431152');
+  assert.equal(upgraded.contact.mapsDirectUrl, INITIAL_CMS_STATE.contact.mapsDirectUrl);
+  assert.ok((upgraded.contact.mapsDirectUrl || '').includes('MTs+NU+Nurussalam'));
+  assert.ok(upgraded.contact.addressNote.includes('-6.754232, 110.8431152'));
+
+  const customPreserved = mergeCmsWithDefaults({
+    contact: {
+      addressNote: 'Alamat Khusus',
+      districtLabel: 'Gebog, Kudus',
+      mapsEmbedQuery: '-6.7550,110.8440',
+      mapsDirectUrl: 'https://www.google.com/maps?q=-6.7550,110.8440',
+      operationalHours: 'Senin – Sabtu',
+    },
+  });
+  assert.equal(customPreserved.contact.mapsEmbedQuery, '-6.7550,110.8440');
+  assert.equal(customPreserved.contact.mapsDirectUrl, 'https://www.google.com/maps?q=-6.7550,110.8440');
+});
+
+
 
 

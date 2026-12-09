@@ -24,6 +24,7 @@ import {
   AnnouncementItem,
   CalendarAgendaItem,
   FacilityItem,
+  INITIAL_CMS_STATE,
   MadrasahCmsState,
   NewsItem,
   PartnerItem,
@@ -3044,7 +3045,7 @@ export const CmsManagerPanel: React.FC<CmsManagerPanelProps> = ({
                 </label>
                 <input
                   type="url"
-                  value={draft.contact.mapsDirectUrl || 'https://www.google.com/maps?q=-6.7542,110.8429'}
+                  value={draft.contact.mapsDirectUrl || INITIAL_CMS_STATE.contact.mapsDirectUrl}
                   onChange={(e) =>
                     setDraft((p) => ({
                       ...p,
