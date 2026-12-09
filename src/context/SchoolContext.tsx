@@ -2477,6 +2477,40 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return firstReal;
         }
       }
+
+      // Cross-device lookup by Nama Lengkap or partial No. Pendaftaran / NISN via PII-free spmb_public_status
+      const publicListSnap = await getDocs(
+        query(
+          collection(db, 'spmb_public_status'),
+          where('convertedToStudent', 'in', [false, true]),
+          limit(500)
+        )
+      );
+      const publicRecords = publicListSnap.docs
+        .map((d) => toRecordFromPublic(d.data(), d.id))
+        .filter((item) => !isSyntheticDummySpmbRecord(item));
+
+      const exactNameOrReg = publicRecords.find(
+        (item) =>
+          item.regNumber.toLowerCase() === lower ||
+          item.nisn.toLowerCase() === lower ||
+          item.fullName.trim().toLowerCase() === lower
+      );
+      if (exactNameOrReg) {
+        setSpmbList((prev) => mergeRemoteAndLocalSpmb([exactNameOrReg], prev));
+        return exactNameOrReg;
+      }
+
+      const partialMatch = publicRecords.find(
+        (item) =>
+          item.fullName.toLowerCase().includes(lower) ||
+          item.regNumber.toLowerCase().includes(lower) ||
+          item.nisn.toLowerCase().includes(lower)
+      );
+      if (partialMatch) {
+        setSpmbList((prev) => mergeRemoteAndLocalSpmb([partialMatch], prev));
+        return partialMatch;
+      }
     } catch (err) {
       console.warn('Public SPMB lookup notice:', err);
     }

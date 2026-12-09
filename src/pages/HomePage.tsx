@@ -25,6 +25,7 @@ import {
   Newspaper,
   Play,
   Quote,
+  Search,
   Star,
   Users,
   X,
@@ -273,7 +274,7 @@ export const HomePage: React.FC = () => {
               {cms.hero.description}
             </p>
 
-            <div className="pt-2 flex flex-wrap items-center gap-4">
+            <div className="pt-2 flex flex-wrap items-center gap-3 sm:gap-4">
               <Link
                 to="/spmb"
                 className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#d6b359] rounded-lg transition-colors shadow-sm whitespace-nowrap shrink-0"
@@ -282,10 +283,18 @@ export const HomePage: React.FC = () => {
                 <ArrowRight className="w-4 h-4" />
               </Link>
 
+              <Link
+                to="/spmb?tab=status"
+                className="inline-flex items-center gap-2 px-5 py-3.5 text-sm font-bold text-white bg-white/15 hover:bg-white/25 border border-white/35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Search className="w-4 h-4 text-[#C8A44D]" />
+                <span>Lacak Status Pendaftaran</span>
+              </Link>
+
               <button
                 type="button"
                 onClick={() => scrollToHomeSection('tentang')}
-                className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-semibold text-white border border-white/30 hover:bg-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3.5 text-sm font-semibold text-white border border-white/30 hover:bg-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>{cms.hero.primaryCtaText}</span>
                 <ArrowDown className="w-4 h-4" />
@@ -1494,10 +1503,17 @@ export const HomePage: React.FC = () => {
               <div className="pt-2 flex flex-wrap items-center gap-3">
                 <Link
                   to="/spmb"
-                  className="inline-flex items-center gap-2 px-6 py-3 text-xs sm:text-sm font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#d8b55d] rounded-lg transition-colors"
+                  className="inline-flex items-center gap-2 px-6 py-3 text-xs sm:text-sm font-bold text-[#102B3F] bg-[#C8A44D] hover:bg-[#d8b55d] rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <span>Daftar Sekarang</span>
                   <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to="/spmb?tab=status"
+                  className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-white bg-white/15 hover:bg-white/25 border border-white/35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Search className="w-4 h-4 text-[#C8A44D]" />
+                  <span>Lacak Status Pendaftaran</span>
                 </Link>
                 <a
                   href={buildWhatsappChatUrl(
@@ -1508,7 +1524,7 @@ export const HomePage: React.FC = () => {
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-semibold text-white border border-white/30 hover:bg-white/10 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-semibold text-white border border-white/30 hover:bg-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
                   <span>WhatsApp Admin ({cms.spmbConfig.committeeWhatsapp})</span>

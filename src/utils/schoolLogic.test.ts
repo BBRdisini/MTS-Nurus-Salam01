@@ -852,4 +852,62 @@ test('mergeCmsWithDefaults strips legacy CMS scaffolding text and sanitizes unsa
   assert.equal(merged.statistics[0].note, INITIAL_CMS_STATE.statistics[0].note);
 });
 
+test('getSpmbTrackingSummary computes accurate 4-stage timeline and instructions across all statuses', async () => {
+  const { getSpmbTrackingSummary } = await import('./schoolLogic');
+
+  const pending = getSpmbTrackingSummary({
+    selectionStatus: 'menunggu_verifikasi',
+    paymentStatus: 'menunggu',
+    paymentMethod: 'qris',
+    convertedToStudent: false,
+  });
+  assert.equal(pending.currentStep, 2);
+  assert.equal(pending.isRejected, false);
+  assert.equal(pending.steps[0].state, 'done');
+  assert.equal(pending.steps[1].state, 'active');
+  assert.equal(pending.steps[2].state, 'pending');
+  assert.equal(pending.steps[3].state, 'pending');
+
+  const verified = getSpmbTrackingSummary({
+    selectionStatus: 'terverifikasi',
+    paymentStatus: 'lunas',
+    paymentMethod: 'transfer',
+    convertedToStudent: false,
+  });
+  assert.equal(verified.currentStep, 3);
+  assert.equal(verified.steps[1].state, 'done');
+  assert.equal(verified.steps[2].state, 'active');
+
+  const passed = getSpmbTrackingSummary({
+    selectionStatus: 'lulus_seleksi',
+    paymentStatus: 'lunas',
+    paymentMethod: 'qris',
+    convertedToStudent: false,
+  });
+  assert.equal(passed.currentStep, 3);
+  assert.equal(passed.steps[2].state, 'done');
+  assert.equal(passed.steps[3].state, 'active');
+  assert.ok(passed.nextInstruction.includes('LULUS SELEKSI'));
+
+  const enrolled = getSpmbTrackingSummary({
+    selectionStatus: 'daftar_ulang_selesai',
+    paymentStatus: 'lunas',
+    paymentMethod: 'tunai',
+    convertedToStudent: true,
+  });
+  assert.equal(enrolled.currentStep, 4);
+  assert.equal(enrolled.steps.every((s) => s.state === 'done'), true);
+  assert.ok(enrolled.nextInstruction.includes('SIAKAD'));
+
+  const rejectedPayment = getSpmbTrackingSummary({
+    selectionStatus: 'menunggu_verifikasi',
+    paymentStatus: 'ditolak',
+    paymentMethod: 'transfer',
+    convertedToStudent: false,
+  });
+  assert.equal(rejectedPayment.isRejected, true);
+  assert.equal(rejectedPayment.steps[1].state, 'error');
+});
+
+
 

@@ -1895,5 +1895,170 @@ export function filterOutSyntheticDummySpmb<
   return items.filter((item) => !isSyntheticDummySpmbRecord(item));
 }
 
+export interface SpmbTrackingStep {
+  stepNumber: 1 | 2 | 3 | 4;
+  title: string;
+  subtitle: string;
+  state: 'done' | 'active' | 'pending' | 'error';
+}
+
+export interface SpmbTrackingSummary {
+  currentStep: 1 | 2 | 3 | 4;
+  isRejected: boolean;
+  selectionLabel: string;
+  paymentLabel: string;
+  nextInstruction: string;
+  steps: SpmbTrackingStep[];
+}
+
+/**
+ * Computes a deterministic 4-stage tracking timeline and next-step instruction
+ * for an SPMB applicant record based on payment, selection, and SIAKAD conversion states.
+ */
+export function getSpmbTrackingSummary(record: {
+  selectionStatus: SpmbFilterableRecord['selectionStatus'];
+  paymentStatus: SpmbFilterableRecord['paymentStatus'];
+  paymentMethod: SpmbFilterableRecord['paymentMethod'];
+  convertedToStudent?: boolean;
+}): SpmbTrackingSummary {
+  const isPaymentPaid = record.paymentStatus === 'lunas';
+  const isPaymentRejected = record.paymentStatus === 'ditolak';
+  const isSelectionRejected = record.selectionStatus === 'tidak_lulus';
+  const isRejected = isPaymentRejected || isSelectionRejected;
+  const isConverted = Boolean(record.convertedToStudent);
+
+  let selectionLabel = 'Menunggu Verifikasi Panitia';
+  if (record.selectionStatus === 'terverifikasi') {
+    selectionLabel = 'Berkas & Data Terverifikasi';
+  } else if (record.selectionStatus === 'lulus_seleksi') {
+    selectionLabel = 'Lulus Seleksi SPMB 2027/2028';
+  } else if (record.selectionStatus === 'daftar_ulang_selesai') {
+    selectionLabel = 'Daftar Ulang Selesai';
+  } else if (record.selectionStatus === 'tidak_lulus') {
+    selectionLabel = 'Belum Memenuhi Kriteria Seleksi';
+  }
+
+  let paymentLabel = 'Menunggu Pembayaran / Verifikasi';
+  if (isPaymentPaid) {
+    paymentLabel = 'Lunas / Terverifikasi';
+  } else if (isPaymentRejected) {
+    paymentLabel = 'Perlu Konfirmasi Ulang Pembayaran';
+  }
+
+  let currentStep: 1 | 2 | 3 | 4 = 2;
+  if (isConverted || record.selectionStatus === 'daftar_ulang_selesai') {
+    currentStep = 4;
+  } else if (record.selectionStatus === 'lulus_seleksi') {
+    currentStep = 3;
+  } else if (record.selectionStatus === 'terverifikasi') {
+    currentStep = 3;
+  } else if (record.selectionStatus === 'tidak_lulus') {
+    currentStep = 3;
+  } else {
+    currentStep = 2;
+  }
+
+  let nextInstruction =
+    'Formulir pendaftaran Anda sudah masuk ke server Panitia SPMB. Tim panitia sedang memeriksa kelengkapan berkas dan konfirmasi pembayaran Anda.';
+  if (isPaymentRejected) {
+    nextInstruction =
+      'Bukti atau status pembayaran Anda perlu dikonfirmasi ulang. Silakan hubungi Panitia SPMB melalui WhatsApp resmi dengan menyertakan Nomor Pendaftaran.';
+  } else if (isSelectionRejected) {
+    nextInstruction =
+      'Mohon maaf, hasil seleksi belum memenuhi kriteria penerimaan pada gelombang ini. Silakan hubungi Sekretariat Panitia SPMB untuk informasi lebih lanjut.';
+  } else if (isConverted) {
+    nextInstruction =
+      'Selamat! Ananda telah terdaftar aktif di Sistem Akademik (SIAKAD) MTs NU NURUSSALAM KUDUS. Wali Murid dan Siswa dapat mendaftarkan akun di Portal Madrasah menggunakan NISN.';
+  } else if (record.selectionStatus === 'daftar_ulang_selesai') {
+    nextInstruction =
+      'Proses daftar ulang Anda telah selesai dicatat oleh panitia. Data ananda sedang disinkronkan ke daftar siswa aktif SIAKAD Madrasah.';
+  } else if (record.selectionStatus === 'lulus_seleksi') {
+    nextInstruction =
+      'Alhamdulillah! Ananda dinyatakan LULUS SELEKSI. Silakan segera melakukan daftar ulang ke Sekretariat SPMB atau menghubungi Panitia melalui WhatsApp resmi.';
+  } else if (record.selectionStatus === 'terverifikasi') {
+    nextInstruction =
+      'Berkas dan administrasi pendaftaran telah terverifikasi oleh Panitia SPMB. Mohon menunggu pengumuman hasil seleksi resmi di halaman ini atau melalui WhatsApp.';
+  } else if (!isPaymentPaid) {
+    nextInstruction = `Formulir sudah diterima di database Panitia SPMB. Bila sudah melakukan pembayaran (${record.paymentMethod.toUpperCase()}), Anda dapat mengonfirmasi ke Panitia via WhatsApp agar verifikasi lebih cepat.`;
+  }
+
+  const step1State: SpmbTrackingStep['state'] = 'done';
+
+  let step2State: SpmbTrackingStep['state'] = 'active';
+  if (isPaymentRejected) {
+    step2State = 'error';
+  } else if (
+    record.selectionStatus === 'terverifikasi' ||
+    record.selectionStatus === 'lulus_seleksi' ||
+    record.selectionStatus === 'daftar_ulang_selesai' ||
+    isConverted
+  ) {
+    step2State = 'done';
+  } else if (isSelectionRejected) {
+    step2State = 'done';
+  }
+
+  let step3State: SpmbTrackingStep['state'] = 'pending';
+  if (isSelectionRejected) {
+    step3State = 'error';
+  } else if (
+    record.selectionStatus === 'lulus_seleksi' ||
+    record.selectionStatus === 'daftar_ulang_selesai' ||
+    isConverted
+  ) {
+    step3State = 'done';
+  } else if (record.selectionStatus === 'terverifikasi') {
+    step3State = 'active';
+  }
+
+  let step4State: SpmbTrackingStep['state'] = 'pending';
+  if (isConverted || record.selectionStatus === 'daftar_ulang_selesai') {
+    step4State = 'done';
+  } else if (record.selectionStatus === 'lulus_seleksi') {
+    step4State = 'active';
+  }
+
+  const steps: SpmbTrackingStep[] = [
+    {
+      stepNumber: 1,
+      title: 'Formulir Diterima',
+      subtitle: 'Data & dokumen masuk sistem',
+      state: step1State,
+    },
+    {
+      stepNumber: 2,
+      title: 'Verifikasi Panitia',
+      subtitle: isPaymentPaid ? 'Berkas & biaya lunas' : 'Cek berkas & pembayaran',
+      state: step2State,
+    },
+    {
+      stepNumber: 3,
+      title: 'Hasil Seleksi',
+      subtitle: isSelectionRejected
+        ? 'Tidak lulus seleksi'
+        : step3State === 'done'
+        ? 'Lulus seleksi SPMB'
+        : 'Penetapan kelulusan',
+      state: step3State,
+    },
+    {
+      stepNumber: 4,
+      title: 'Daftar Ulang & SIAKAD',
+      subtitle: isConverted ? 'Siswa aktif SIAKAD' : 'Registrasi ulang final',
+      state: step4State,
+    },
+  ];
+
+  return {
+    currentStep,
+    isRejected,
+    selectionLabel,
+    paymentLabel,
+    nextInstruction,
+    steps,
+  };
+}
+
+
 
 

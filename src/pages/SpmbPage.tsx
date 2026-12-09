@@ -1,23 +1,37 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   CreditCard,
   FileCheck,
   FileText,
   Printer,
   QrCode,
+  RotateCcw,
   Search,
   Send,
   Upload,
 } from 'lucide-react';
 import { SpmbApplicantRecord, useSchool } from '../context/SchoolContext';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
 import {
+  buildWhatsappChatUrl,
+  formatIndonesianDayAndDate,
+  getSpmbTrackingSummary,
   sanitizeUploadedFileName,
   SpmbFormInput,
   validateSpmbForm,
 } from '../utils/schoolLogic';
+
+type SpmbTab = 'form' | 'status' | 'proof';
+
+function parseSpmbTabParam(raw: string | null): SpmbTab {
+  if (raw === 'status' || raw === 'lacak') return 'status';
+  if (raw === 'proof' || raw === 'bukti') return 'proof';
+  return 'form';
+}
 
 export const SpmbPage: React.FC = () => {
   const {
@@ -27,6 +41,7 @@ export const SpmbPage: React.FC = () => {
     submitSpmbRegistration,
     searchPublicSpmbStatus,
   } = useSchool();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isSpmbStaffSession = Boolean(
     loggedInAccount &&
       loggedInAccount.approvalStatus === 'approved' &&
@@ -34,7 +49,9 @@ export const SpmbPage: React.FC = () => {
         loggedInAccount.role === 'admin_madrasah' ||
         loggedInAccount.role === 'panitia_spmb')
   );
-  const [activeTab, setActiveTab] = useState<'form' | 'status' | 'proof'>('form');
+  const [activeTab, setActiveTab] = useState<SpmbTab>(() =>
+    parseSpmbTabParam(searchParams.get('tab'))
+  );
   const [submitting, setSubmitting] = useState(false);
   const [searchingStatus, setSearchingStatus] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -46,11 +63,12 @@ export const SpmbPage: React.FC = () => {
   );
 
   // Status search state
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
   const [searchedRecord, setSearchedRecord] = useState<SpmbApplicantRecord | null>(
     isSpmbStaffSession ? spmbList[0] || null : null
   );
   const [searchNotFound, setSearchNotFound] = useState(false);
+  const lastAutoQueryRef = useRef<string>('');
 
   // Form state
   const [form, setForm] = useState<SpmbFormInput>({
@@ -77,6 +95,45 @@ export const SpmbPage: React.FC = () => {
     setToastNotice(msg);
     setTimeout(() => setToastNotice(null), 4000);
   };
+
+  const switchTab = (nextTab: SpmbTab) => {
+    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === 'form') {
+      nextParams.delete('tab');
+    } else {
+      nextParams.set('tab', nextTab);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  useEffect(() => {
+    const requestedTab = parseSpmbTabParam(searchParams.get('tab'));
+    setActiveTab(requestedTab);
+
+    const qParam = (searchParams.get('q') || '').trim();
+    if (qParam && qParam !== lastAutoQueryRef.current) {
+      lastAutoQueryRef.current = qParam;
+      setSearchQuery(qParam);
+      if (requestedTab !== 'status') {
+        setActiveTab('status');
+      }
+      setSearchingStatus(true);
+      searchPublicSpmbStatus(qParam)
+        .then((match) => {
+          if (match) {
+            setSearchedRecord(match);
+            setSearchNotFound(false);
+          } else {
+            setSearchedRecord(null);
+            setSearchNotFound(true);
+          }
+        })
+        .finally(() => {
+          setSearchingStatus(false);
+        });
+    }
+  }, [searchParams, searchPublicSpmbStatus]);
 
   const handleFileSelect = (
     field: 'docKK' | 'docAkta' | 'docFoto' | 'docIjazah',
@@ -180,7 +237,7 @@ export const SpmbPage: React.FC = () => {
       ]);
       setSubmittedRecord(record);
       setSearchedRecord(record);
-      setActiveTab('proof');
+      switchTab('proof');
       showSpmbNotice(
         `Pendaftaran berhasil terkirim & tersimpan di server! Nomor Pendaftaran Unik Anda: ${record.regNumber}.`
       );
@@ -253,11 +310,17 @@ export const SpmbPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              role="tablist"
+              aria-label="Layanan Portal SPMB"
+              className="flex flex-wrap items-center gap-2 shrink-0"
+            >
               <button
                 type="button"
-                onClick={() => setActiveTab('form')}
-                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                role="tab"
+                aria-selected={activeTab === 'form'}
+                onClick={() => switchTab('form')}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'form'
                     ? 'bg-[#C8A44D] text-[#102B3F]'
                     : 'bg-white/10 text-white hover:bg-white/20'
@@ -267,8 +330,10 @@ export const SpmbPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('proof')}
-                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                role="tab"
+                aria-selected={activeTab === 'proof'}
+                onClick={() => switchTab('proof')}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'proof'
                     ? 'bg-[#C8A44D] text-[#102B3F]'
                     : 'bg-white/10 text-white hover:bg-white/20'
@@ -278,14 +343,17 @@ export const SpmbPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('status')}
-                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                role="tab"
+                aria-selected={activeTab === 'status'}
+                onClick={() => switchTab('status')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'status'
                     ? 'bg-[#C8A44D] text-[#102B3F]'
                     : 'bg-white/10 text-white hover:bg-white/20'
                 }`}
               >
-                3. Lacak Status Seleksi
+                <Search className="w-3.5 h-3.5" />
+                <span>3. Lacak Status Pendaftaran</span>
               </button>
             </div>
           </div>
@@ -930,7 +998,7 @@ export const SpmbPage: React.FC = () => {
                       type="button"
                       onClick={async () => {
                         setSearchQuery(submittedRecord.regNumber);
-                        setActiveTab('status');
+                        switchTab('status');
                         const fresh = await searchPublicSpmbStatus(submittedRecord.regNumber);
                         setSearchedRecord(fresh || submittedRecord);
                         setSearchNotFound(false);
@@ -938,7 +1006,7 @@ export const SpmbPage: React.FC = () => {
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#102B3F] bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer"
                     >
                       <Search className="w-4 h-4 text-[#087A48]" />
-                      <span>Lacak Status Seleksi</span>
+                      <span>Lacak Status Pendaftaran</span>
                     </button>
                     <button
                       type="button"
@@ -962,7 +1030,7 @@ export const SpmbPage: React.FC = () => {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('form')}
+                  onClick={() => switchTab('form')}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer"
                 >
                   Isi Formulir Pendaftaran →
@@ -974,38 +1042,72 @@ export const SpmbPage: React.FC = () => {
 
         {/* TAB 3: SISTEM PELACAKAN STATUS PENDAFTARAN */}
         {activeTab === 'status' && (
-          <div className="max-w-4xl mx-auto space-y-6">
+          <div id="lacak-status-spmb" className="max-w-4xl mx-auto space-y-6">
             <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
-              <div>
-                <h2 className="text-lg font-extrabold text-[#102B3F]">
-                  Pelacakan Status Verifikasi &amp; Hasil Seleksi SPMB
-                </h2>
-                <p className="text-xs text-slate-600 mt-1">
-                  Masukkan Nomor Pendaftaran Unik (contoh:{' '}
-                  <span className="font-mono-tabular font-bold">
-                    SPMB-2027-XXXX-001
-                  </span>
-                  ), NISN, atau Nama Siswa.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-extrabold text-[#102B3F]">
+                    Lacak Status Pendaftaran &amp; Hasil Seleksi SPMB
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                    Masukkan Nomor Pendaftaran Unik (contoh:{' '}
+                    <span className="font-mono-tabular font-bold text-[#102B3F]">
+                      SPMB-2027-XXXX-001
+                    </span>
+                    ), NISN, atau Nama Lengkap Calon Siswa.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchTab('form')}
+                  className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#087A48] bg-emerald-50 hover:bg-emerald-100 border border-[#087A48]/25 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Belum Daftar? Isi Formulir</span>
+                </button>
               </div>
 
-              <form onSubmit={handleSearchStatus} className="flex gap-3">
-                <input
-                  type="text"
-                  aria-label="Cari Nomor Pendaftaran atau NISN"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Ketik Nomor Pendaftaran (SPMB-2027-...) atau NISN..."
-                  className="flex-1 px-4 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#087A48]"
-                />
-                <button
-                  type="submit"
-                  disabled={searchingStatus}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer shrink-0 disabled:opacity-50"
+              <form onSubmit={handleSearchStatus} className="space-y-2">
+                <label
+                  htmlFor="spmb-status-search"
+                  className="block text-xs font-bold text-[#102B3F]"
                 >
-                  <Search className="w-4 h-4" />
-                  <span>{searchingStatus ? 'Mencari...' : 'Cek Status'}</span>
-                </button>
+                  Nomor Pendaftaran, NISN, atau Nama Siswa
+                </label>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    id="spmb-status-search"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Contoh: SPMB-2027-1088-002, NISN 10 digit, atau Nama Siswa..."
+                    className="flex-1 px-4 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#087A48]"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="submit"
+                      disabled={searchingStatus}
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <Search className="w-4 h-4" />
+                      <span>{searchingStatus ? 'Mencari...' : 'Lacak Status'}</span>
+                    </button>
+                    {(searchQuery || searchedRecord || searchNotFound) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSearchedRecord(null);
+                          setSearchNotFound(false);
+                        }}
+                        aria-label="Reset pencarian status pendaftaran"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-slate-700 bg-[#F5F7F5] hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               </form>
 
               {(isSpmbStaffSession ? spmbList.length > 0 : sessionSubmittedRegs.length > 0) && (
@@ -1039,65 +1141,182 @@ export const SpmbPage: React.FC = () => {
               )}
 
               {searchNotFound && (
-                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                  Data pendaftaran tidak ditemukan. Pastikan Nomor Pendaftaran atau NISN sesuai dengan Bukti Pendaftaran Anda.
-                </div>
-              )}
-
-              {searchedRecord && (
-                <div className="p-6 rounded-xl bg-[#F5F7F5] border border-slate-200 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200">
-                    <div>
-                      <span className="text-xs font-mono-tabular font-bold text-[#087A48]">
-                        {searchedRecord.regNumber}
-                      </span>
-                      <h3 className="text-base font-extrabold text-[#102B3F]">
-                        {searchedRecord.fullName} (NISN: {searchedRecord.nisn})
-                      </h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubmittedRecord(searchedRecord);
-                        setActiveTab('proof');
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#087A48] hover:underline cursor-pointer"
-                    >
-                      <FileCheck className="w-4 h-4" />
-                      <span>Lihat Kartu Bukti PDF</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                    <div className="bg-white p-3.5 rounded-lg border border-slate-200">
-                      <span className="text-slate-500 block">
-                        Status Pembayaran
-                      </span>
-                      <span className="text-sm font-bold text-[#102B3F] uppercase mt-1 block">
-                        {searchedRecord.paymentStatus} ({searchedRecord.paymentMethod})
-                      </span>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-lg border border-slate-200">
-                      <span className="text-slate-500 block">
-                        Status Verifikasi &amp; Seleksi
-                      </span>
-                      <span className="text-sm font-bold text-[#087A48] uppercase mt-1 block">
-                        {searchedRecord.selectionStatus.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-lg border border-slate-200">
-                      <span className="text-slate-500 block">
-                        Status Konversi Siswa Aktif
-                      </span>
-                      <span className="text-sm font-bold text-[#102B3F] mt-1 block">
-                        {searchedRecord.convertedToStudent
-                          ? 'Terdaftar di SIAKAD Siswa Aktif'
-                          : 'Menunggu Daftar Ulang Final'}
-                      </span>
-                    </div>
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-xs text-amber-900">
+                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold">Data pendaftaran tidak ditemukan.</p>
+                    <p>
+                      Pastikan Nomor Pendaftaran (contoh: SPMB-2027-XXXX-001), NISN, atau Nama Siswa sesuai dengan Bukti Pendaftaran Anda, atau konfirmasi langsung ke Panitia SPMB melalui WhatsApp {cms.topBar.whatsappDisplay}.
+                    </p>
                   </div>
                 </div>
               )}
+
+              {!searchedRecord && !searchNotFound && (
+                <div className="p-5 rounded-xl bg-[#F5F7F5] border border-slate-200 text-xs text-slate-600 space-y-2">
+                  <p className="font-bold text-[#102B3F]">
+                    Panduan Pelacakan Status Pendaftaran:
+                  </p>
+                  <p className="leading-relaxed">
+                    Setelah mengirimkan formulir SPMB, sistem menerbitkan Nomor Pendaftaran Unik. Masukkan nomor tersebut, NISN calon siswa, atau nama lengkap untuk memantau tahap verifikasi berkas, status pembayaran, hasil kelulusan seleksi, hingga aktivasi siswa di SIAKAD.
+                  </p>
+                </div>
+              )}
+
+              {searchedRecord && (() => {
+                const tracking = getSpmbTrackingSummary(searchedRecord);
+                const regDate = formatIndonesianDayAndDate(searchedRecord.createdAt);
+                const waveTitle =
+                  cms.spmbConfig.waves.find((w) => w.id === searchedRecord.waveId)?.name ||
+                  searchedRecord.waveId;
+                const waConfirmUrl = buildWhatsappChatUrl(
+                  cms.topBar.whatsappDisplay,
+                  `Assalamu'alaikum Wr. Wb. Panitia SPMB MTs NU NURUSSALAM KUDUS, saya ingin mengonfirmasi status pendaftaran:\nNo. Pendaftaran: ${searchedRecord.regNumber}\nNama Siswa: ${searchedRecord.fullName}\nNISN: ${searchedRecord.nisn}\nStatus saat ini: ${tracking.selectionLabel}.`
+                );
+
+                return (
+                  <div className="p-5 sm:p-6 rounded-xl bg-[#F5F7F5] border border-slate-200 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-slate-200">
+                      <div className="space-y-1">
+                        <div className="text-xs font-mono-tabular font-bold text-[#087A48]">
+                          {searchedRecord.regNumber} · {waveTitle}
+                        </div>
+                        <h3 className="text-base sm:text-lg font-extrabold text-[#102B3F]">
+                          {searchedRecord.fullName}
+                        </h3>
+                        <p className="text-xs text-slate-600 font-mono-tabular">
+                          NISN: {searchedRecord.nisn || '-'}
+                          {regDate.fullLabel !== '-' && ` · Masuk: ${regDate.fullLabel}`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmittedRecord(searchedRecord);
+                          switchTab('proof');
+                        }}
+                        className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-[#087A48] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <FileCheck className="w-4 h-4" />
+                        <span>Lihat Kartu Bukti PDF</span>
+                      </button>
+                    </div>
+
+                    {/* 4-Step Visual Timeline */}
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-bold text-[#102B3F]">
+                        Tahapan Proses Pendaftaran (Tahap {tracking.currentStep} dari 4)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {tracking.steps.map((step) => {
+                          const isDone = step.state === 'done';
+                          const isActive = step.state === 'active';
+                          const isError = step.state === 'error';
+                          return (
+                            <div
+                              key={step.stepNumber}
+                              className={`p-3.5 rounded-xl border bg-white flex items-start gap-2.5 ${
+                                isError
+                                  ? 'border-rose-300 bg-rose-50/50'
+                                  : isDone
+                                  ? 'border-[#087A48]/40 bg-emerald-50/40'
+                                  : isActive
+                                  ? 'border-[#C8A44D] bg-amber-50/40'
+                                  : 'border-slate-200 opacity-75'
+                              }`}
+                            >
+                              <div className="mt-0.5 shrink-0">
+                                {isError ? (
+                                  <AlertCircle className="w-4 h-4 text-rose-600" />
+                                ) : isDone ? (
+                                  <CheckCircle2 className="w-4 h-4 text-[#087A48]" />
+                                ) : (
+                                  <Clock
+                                    className={`w-4 h-4 ${
+                                      isActive ? 'text-amber-600' : 'text-slate-400'
+                                    }`}
+                                  />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-extrabold text-[#102B3F]">
+                                  {step.stepNumber}. {step.title}
+                                </div>
+                                <div className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                                  {step.subtitle}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Status Details Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                      <div className="bg-white p-3.5 rounded-lg border border-slate-200">
+                        <span className="text-slate-500 block">
+                          Status Pembayaran ({searchedRecord.paymentMethod.toUpperCase()})
+                        </span>
+                        <span
+                          className={`text-sm font-bold mt-1 block ${
+                            searchedRecord.paymentStatus === 'lunas'
+                              ? 'text-[#087A48]'
+                              : searchedRecord.paymentStatus === 'ditolak'
+                              ? 'text-rose-700'
+                              : 'text-[#102B3F]'
+                          }`}
+                        >
+                          {tracking.paymentLabel}
+                        </span>
+                      </div>
+                      <div className="bg-white p-3.5 rounded-lg border border-slate-200">
+                        <span className="text-slate-500 block">
+                          Status Verifikasi &amp; Seleksi
+                        </span>
+                        <span
+                          className={`text-sm font-bold mt-1 block ${
+                            tracking.isRejected ? 'text-rose-700' : 'text-[#087A48]'
+                          }`}
+                        >
+                          {tracking.selectionLabel}
+                        </span>
+                      </div>
+                      <div className="bg-white p-3.5 rounded-lg border border-slate-200">
+                        <span className="text-slate-500 block">
+                          Status Siswa Aktif SIAKAD
+                        </span>
+                        <span className="text-sm font-bold text-[#102B3F] mt-1 block">
+                          {searchedRecord.convertedToStudent
+                            ? 'Terdaftar di SIAKAD Siswa Aktif'
+                            : 'Menunggu Daftar Ulang Final'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Actionable Guidance & WhatsApp Panitia CTA */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1 text-xs">
+                        <div className="font-bold text-[#102B3F]">
+                          Informasi Tahap Berikutnya
+                        </div>
+                        <p className="text-slate-600 leading-relaxed">
+                          {tracking.nextInstruction}
+                        </p>
+                      </div>
+                      <a
+                        href={waConfirmUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
+                        <span>Konfirmasi ke Panitia</span>
+                      </a>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}

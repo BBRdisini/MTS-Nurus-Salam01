@@ -360,7 +360,8 @@ service cloud.firestore {
     // Collection 4b: /spmb_public_status/{regId} (PII-free Public Status Lookup)
     match /spmb_public_status/{regId} {
       allow get: if isValidId(regId);
-      allow list: if existing().nisn is string;
+      allow list: if request.query.limit <= 500 &&
+        (existing().nisn is string || existing().convertedToStudent in [false, true]);
       allow create: if isValidId(regId) && isValidSpmbPublicStatus(incoming()) &&
         incoming().regNumber == regId &&
         incoming().paymentStatus == 'menunggu' &&

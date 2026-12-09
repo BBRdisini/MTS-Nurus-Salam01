@@ -4,6 +4,7 @@ import {
   ChevronDown,
   MapPin,
   Menu,
+  Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -148,11 +149,11 @@ export const TopAndNavbar: React.FC = () => {
             : 'bg-white border-slate-200/80'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 xl:gap-6">
           {/* Zone 1: Brand Wordmark & Official Emblem */}
           <Link
             to="/"
-            className="inline-flex items-center gap-2 sm:gap-2.5 text-sm sm:text-lg font-extrabold tracking-tight text-[#064D32] min-w-0"
+            className="inline-flex items-center gap-2 sm:gap-2.5 text-sm sm:text-base xl:text-lg font-extrabold tracking-tight text-[#064D32] min-w-0"
           >
             <img
               src="/logo-madrasah.png"
@@ -165,7 +166,7 @@ export const TopAndNavbar: React.FC = () => {
           {/* Zone 2: Navigation Links */}
           <nav
             aria-label="Navigasi Utama"
-            className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#102B3F]"
+            className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[13px] xl:text-sm font-medium text-[#102B3F]"
           >
             <button
               type="button"
@@ -231,7 +232,7 @@ export const TopAndNavbar: React.FC = () => {
               onClick={() => scrollToSection('program-unggulan')}
               className="hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Program Unggulan
+              Program
             </button>
 
             {/* Dropdown Akademik & Informasi */}
@@ -248,11 +249,11 @@ export const TopAndNavbar: React.FC = () => {
                 aria-expanded={openDropdown === 'informasi'}
                 className="inline-flex items-center gap-1 hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-2"
               >
-                <span>Akademik &amp; Informasi</span>
+                <span>Akademik</span>
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {openDropdown === 'informasi' && (
-                <div className="absolute left-0 top-full w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                <div className="absolute left-0 top-full w-60 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
                   <button
                     type="button"
                     onClick={() => scrollToSection('berita-kalender')}
@@ -285,6 +286,50 @@ export const TopAndNavbar: React.FC = () => {
               )}
             </div>
 
+            {/* Dropdown SPMB & Lacak Status */}
+            <div
+              className="relative"
+              onMouseEnter={() => setOpenDropdown('spmb')}
+              onMouseLeave={() => setOpenDropdown(null)}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenDropdown(openDropdown === 'spmb' ? null : 'spmb')
+                }
+                aria-expanded={openDropdown === 'spmb'}
+                className="inline-flex items-center gap-1 hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-2"
+              >
+                <span>SPMB</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {openDropdown === 'spmb' && (
+                <div className="absolute left-0 top-full w-64 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                  <Link
+                    to="/spmb"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Formulir Daftar Siswa Baru (2027/2028)
+                  </Link>
+                  <Link
+                    to="/spmb?tab=status"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block w-full text-left px-4 py-2 text-xs font-bold text-[#087A48] bg-emerald-50/60 hover:bg-emerald-50"
+                  >
+                    Lacak Status Pendaftaran SPMB
+                  </Link>
+                  <Link
+                    to="/spmb?tab=proof"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#087A48]"
+                  >
+                    Cetak Kartu Bukti Pendaftaran PDF
+                  </Link>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => scrollToSection('galeri')}
@@ -302,11 +347,11 @@ export const TopAndNavbar: React.FC = () => {
             </button>
           </nav>
 
-          {/* Zone 3: Login & Primary CTA */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Zone 3: Login, Lacak Status & Primary CTA */}
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               to="/portal"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#102B3F] hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-[#102B3F] hover:text-[#087A48] transition-colors whitespace-nowrap shrink-0"
             >
               <ShieldCheck className="w-4 h-4 text-[#087A48]" />
               <span>
@@ -317,8 +362,16 @@ export const TopAndNavbar: React.FC = () => {
             </Link>
 
             <Link
+              to="/spmb?tab=status"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#087A48] bg-emerald-50 hover:bg-emerald-100 border border-[#087A48]/30 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Lacak Status</span>
+            </Link>
+
+            <Link
               to="/spmb"
-              className="hidden sm:inline-flex px-4 py-2 text-xs font-semibold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              className="hidden sm:inline-flex px-3.5 py-2 text-xs font-semibold text-white bg-[#087A48] hover:bg-[#064D32] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
               SPMB 2027/2028
             </Link>
@@ -379,21 +432,31 @@ export const TopAndNavbar: React.FC = () => {
             >
               Kontak &amp; Lokasi
             </button>
-            <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+            <div className="pt-2 border-t border-slate-100 space-y-2">
               <Link
-                to="/portal"
+                to="/spmb?tab=status"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex-1 text-center py-2.5 text-xs font-semibold text-[#102B3F] border border-slate-300 rounded-lg"
+                className="flex items-center justify-center gap-2 w-full py-2.5 text-xs font-bold text-[#087A48] bg-emerald-50 border border-[#087A48]/30 rounded-lg"
               >
-                Login Portal Madrasah
+                <Search className="w-4 h-4" />
+                <span>Lacak Status Pendaftaran SPMB</span>
               </Link>
-              <Link
-                to="/spmb"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex-1 text-center py-2.5 text-xs font-semibold text-white bg-[#087A48] rounded-lg"
-              >
-                Daftar SPMB 2027/2028
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/portal"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 text-center py-2.5 text-xs font-semibold text-[#102B3F] border border-slate-300 rounded-lg"
+                >
+                  Login Portal Madrasah
+                </Link>
+                <Link
+                  to="/spmb"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 text-center py-2.5 text-xs font-semibold text-white bg-[#087A48] rounded-lg"
+                >
+                  Daftar SPMB 2027/2028
+                </Link>
+              </div>
             </div>
             <div className="pt-1">
               <PWAInstallButton
@@ -455,6 +518,11 @@ export const FooterAndFloatingWA: React.FC = () => {
                 <li>
                   <Link to="/spmb" className="hover:text-[#C8A44D] transition-colors">
                     Portal SPMB Online 2027/2028
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/spmb?tab=status" className="hover:text-[#C8A44D] transition-colors">
+                    Lacak Status Pendaftaran SPMB
                   </Link>
                 </li>
                 <li>
